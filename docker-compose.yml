@@ -9,6 +9,7 @@ services:
     environment:
       APP_MODE: ${APP_MODE:-development}
       APP_HTTP_ADDR: ${APP_HTTP_ADDR:-:8080}
+      APP_CORS_ALLOWED_ORIGINS: ${APP_CORS_ALLOWED_ORIGINS:-http://localhost:5173}
       APP_DB_PATH: /var/lib/recruitment-automation/app.db
       APP_STORAGE_DRIVER: ${APP_STORAGE_DRIVER:-filesystem}
       APP_STORAGE_PATH: /var/lib/recruitment-automation/files

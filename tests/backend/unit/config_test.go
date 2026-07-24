@@ -40,6 +40,9 @@ func TestNFR_CONFIG_001_given_valid_environment_when_loading_then_returns_typed_
 	if cfg.Database.Path != "./data/app.db" {
 		t.Fatalf("Database.Path = %q", cfg.Database.Path)
 	}
+	if len(cfg.HTTP.AllowedOrigins) != 1 || cfg.HTTP.AllowedOrigins[0] != "http://localhost:5173" {
+		t.Fatalf("HTTP.AllowedOrigins = %v", cfg.HTTP.AllowedOrigins)
+	}
 	if cfg.Storage.Driver != config.StorageFilesystem {
 		t.Fatalf("Storage.Driver = %q", cfg.Storage.Driver)
 	}
@@ -59,6 +62,7 @@ func TestNFR_CONFIG_002_given_invalid_core_values_when_loading_then_reports_ever
 	setValidDevelopmentEnvironment(t)
 	t.Setenv("APP_MODE", "staging")
 	t.Setenv("APP_HTTP_ADDR", "localhost")
+	t.Setenv("APP_CORS_ALLOWED_ORIGINS", "*,https://example.invalid/path")
 	t.Setenv("APP_DB_PATH", "")
 	t.Setenv("APP_COOKIE_HASH_KEY", "short")
 	t.Setenv("APP_COOKIE_BLOCK_KEY", "wrong-length")
@@ -74,6 +78,7 @@ func TestNFR_CONFIG_002_given_invalid_core_values_when_loading_then_reports_ever
 	assertInvalidFields(t, err,
 		"APP_MODE",
 		"APP_HTTP_ADDR",
+		"APP_CORS_ALLOWED_ORIGINS",
 		"APP_COOKIE_HASH_KEY",
 		"APP_COOKIE_BLOCK_KEY",
 		"APP_STORAGE_DRIVER",
@@ -176,6 +181,7 @@ func TestNFR_CONFIG_006_given_valid_production_environment_when_loading_then_suc
 	setValidDevelopmentEnvironment(t)
 	t.Setenv("APP_MODE", "production")
 	t.Setenv("APP_DB_PATH", "/var/lib/recruitment-automation/app.db")
+	t.Setenv("APP_CORS_ALLOWED_ORIGINS", "https://app.example.invalid")
 	t.Setenv("APP_STORAGE_PATH", "/var/lib/recruitment-automation/files")
 	t.Setenv("APP_COOKIE_HASH_KEY", "production-hash-key-synthetic-value-with-64-characters-000000000")
 	t.Setenv("APP_COOKIE_BLOCK_KEY", "abcdef0123456789abcdef0123456789")
@@ -195,6 +201,7 @@ func setValidDevelopmentEnvironment(t *testing.T) {
 	values := map[string]string{
 		"APP_MODE":                  "development",
 		"APP_HTTP_ADDR":             ":8080",
+		"APP_CORS_ALLOWED_ORIGINS":  "http://localhost:5173",
 		"APP_DB_PATH":               "./data/app.db",
 		"APP_COOKIE_HASH_KEY":       validHashKey,
 		"APP_COOKIE_BLOCK_KEY":      validBlockKey,

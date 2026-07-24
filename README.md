@@ -66,6 +66,10 @@ their credentials and runtime adapters are introduced by their owning work
 packages. Before using a non-development mode, replace both local-only cookie
 keys and provide secrets through the deployment environment.
 
+`APP_CORS_ALLOWED_ORIGINS` is a comma-separated exact-origin allowlist. Leave it
+empty for same-origin deployments; configured production origins must use
+HTTPS. Wildcards, paths, queries and credential-bearing URLs are rejected.
+
 ## Repository workflow
 
 All tests live under `tests/`. Run the authoritative gate from the repository

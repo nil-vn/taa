@@ -67,7 +67,8 @@ type Config struct {
 }
 
 type HTTPConfig struct {
-	Address string
+	Address        string
+	AllowedOrigins []string
 }
 
 type DatabaseConfig struct {
@@ -149,7 +150,8 @@ func Load() (Config, error) {
 	cfg := Config{
 		Mode: Mode(value("APP_MODE", string(ModeDevelopment))),
 		HTTP: HTTPConfig{
-			Address: value("APP_HTTP_ADDR", defaultHTTPAddress),
+			Address:        value("APP_HTTP_ADDR", defaultHTTPAddress),
+			AllowedOrigins: commaSeparated("APP_CORS_ALLOWED_ORIGINS"),
 		},
 		Database: DatabaseConfig{
 			Path: value("APP_DB_PATH", defaultDatabasePath),
@@ -219,6 +221,7 @@ func (c Config) Validate() error {
 		add("APP_MODE", "must be development, test, or production")
 	}
 	validateAddress(c.HTTP.Address, add)
+	validateAllowedOrigins(c.HTTP.AllowedOrigins, c.Mode, add)
 
 	if strings.TrimSpace(c.Database.Path) == "" {
 		add("APP_DB_PATH", "is required")
@@ -360,6 +363,23 @@ func duration(name string, fallback time.Duration) time.Duration {
 	return value
 }
 
+func commaSeparated(name string) []string {
+	raw := strings.TrimSpace(os.Getenv(name))
+	if raw == "" {
+		return nil
+	}
+
+	values := strings.Split(raw, ",")
+	result := make([]string, 0, len(values))
+	for _, item := range values {
+		item = strings.TrimSpace(item)
+		if item != "" {
+			result = append(result, item)
+		}
+	}
+	return result
+}
+
 func environmentSyntaxErrors() []FieldError {
 	var fields []FieldError
 	add := func(field, message string) {
@@ -423,6 +443,30 @@ func validateAddress(address string, add func(string, string)) {
 	port, err := strconv.Atoi(portText)
 	if err != nil || port < 1 || port > 65535 {
 		add("APP_HTTP_ADDR", "port must be between 1 and 65535")
+	}
+}
+
+func validateAllowedOrigins(origins []string, mode Mode, add func(string, string)) {
+	seen := make(map[string]struct{}, len(origins))
+	for _, origin := range origins {
+		parsed, err := url.ParseRequestURI(origin)
+		if err != nil ||
+			(parsed.Scheme != "http" && parsed.Scheme != "https") ||
+			parsed.Host == "" ||
+			parsed.User != nil ||
+			parsed.Path != "" ||
+			parsed.RawQuery != "" ||
+			parsed.Fragment != "" {
+			add("APP_CORS_ALLOWED_ORIGINS", "must contain only absolute HTTP or HTTPS origins")
+			continue
+		}
+		if mode == ModeProduction && parsed.Scheme != "https" {
+			add("APP_CORS_ALLOWED_ORIGINS", "must use HTTPS origins in production")
+		}
+		if _, exists := seen[origin]; exists {
+			add("APP_CORS_ALLOWED_ORIGINS", "must not contain duplicate origins")
+		}
+		seen[origin] = struct{}{}
 	}
 }
 
