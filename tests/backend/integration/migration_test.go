@@ -14,7 +14,7 @@ import (
 )
 
 // NFR-MIGRATION-001
-func TestMigrationRunnerCreatesVersionTableAndAppliesBaselineIdempotently(t *testing.T) {
+func TestMigrationRunnerCreatesVersionTableAndAppliesEmbeddedMigrationsIdempotently(t *testing.T) {
 	runtime := openDatabaseRuntime(t, "migration.db", platformdatabase.DefaultBusyTimeout)
 	migrator, err := platformdatabase.NewMigrator(runtime.SQLDB(), migrations.Files)
 	if err != nil {
@@ -25,24 +25,28 @@ func TestMigrationRunnerCreatesVersionTableAndAppliesBaselineIdempotently(t *tes
 	if err != nil {
 		t.Fatalf("read status before migration: %v", err)
 	}
-	if len(before) != 1 || before[0].Version != 1 || before[0].State != platformdatabase.MigrationPending {
-		t.Fatalf("status before migration = %+v, want version 1 pending", before)
+	if len(before) != 2 ||
+		before[0].Version != 1 ||
+		before[1].Version != 2 ||
+		before[0].State != platformdatabase.MigrationPending ||
+		before[1].State != platformdatabase.MigrationPending {
+		t.Fatalf("status before migration = %+v, want versions 1 and 2 pending", before)
 	}
 
 	first, err := migrator.Up(context.Background())
 	if err != nil {
-		t.Fatalf("apply baseline migration: %v", err)
+		t.Fatalf("apply embedded migrations: %v", err)
 	}
-	if first.Applied != 1 || first.CurrentVersion != 1 {
-		t.Fatalf("first migration summary = %+v, want one migration at version 1", first)
+	if first.Applied != 2 || first.CurrentVersion != 2 {
+		t.Fatalf("first migration summary = %+v, want two migrations through version 2", first)
 	}
 
 	second, err := migrator.Up(context.Background())
 	if err != nil {
 		t.Fatalf("reapply baseline migration: %v", err)
 	}
-	if second.Applied != 0 || second.CurrentVersion != 1 {
-		t.Fatalf("second migration summary = %+v, want no-op at version 1", second)
+	if second.Applied != 0 || second.CurrentVersion != 2 {
+		t.Fatalf("second migration summary = %+v, want no-op at version 2", second)
 	}
 
 	var applied int
@@ -60,8 +64,10 @@ func TestMigrationRunnerCreatesVersionTableAndAppliesBaselineIdempotently(t *tes
 	if err != nil {
 		t.Fatalf("read status after migration: %v", err)
 	}
-	if len(after) != 1 || after[0].State != platformdatabase.MigrationApplied {
-		t.Fatalf("status after migration = %+v, want version 1 applied", after)
+	if len(after) != 2 ||
+		after[0].State != platformdatabase.MigrationApplied ||
+		after[1].State != platformdatabase.MigrationApplied {
+		t.Fatalf("status after migration = %+v, want versions 1 and 2 applied", after)
 	}
 }
 
@@ -124,17 +130,18 @@ func TestAdminMigrateCommandAppliesEmbeddedForwardOnlyMigrations(t *testing.T) {
 
 	databasePath := filepath.Join(t.TempDir(), "admin.db")
 	first := runAdminCommand(t, binaryPath, databasePath, "migrate")
-	if !strings.Contains(first, "applied=1 current_version=00001") {
+	if !strings.Contains(first, "applied=2 current_version=00002") {
 		t.Fatalf("first migrate output = %q", first)
 	}
 
 	second := runAdminCommand(t, binaryPath, databasePath, "migrate")
-	if !strings.Contains(second, "applied=0 current_version=00001") {
+	if !strings.Contains(second, "applied=0 current_version=00002") {
 		t.Fatalf("second migrate output = %q", second)
 	}
 
 	status := runAdminCommand(t, binaryPath, databasePath, "migrate", "status")
-	if !strings.Contains(status, "version=00001 state=applied") {
+	if !strings.Contains(status, "version=00001 state=applied") ||
+		!strings.Contains(status, "version=00002 state=applied") {
 		t.Fatalf("migration status output = %q", status)
 	}
 
