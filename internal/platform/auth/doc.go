@@ -1,2 +1,2 @@
-// Package auth owns shared authentication primitives.
+// Package auth owns authenticated actor context and authorization primitives.
 package auth
