@@ -57,7 +57,7 @@ func TestProtectedHTTPHandlerResolvesActorBeforeServiceCall(t *testing.T) {
 }
 
 // SEC-AUTHN-001
-func TestProtectedHTTPHandlerDoesNotCallServiceWhenActorResolutionFails(t *testing.T) {
+func TestSEC_AUTHN_001_ProtectedHTTPHandlerDoesNotCallServiceWhenActorResolutionFails(t *testing.T) {
 	var serviceCalls atomic.Int32
 	middleware, err := httpx.ResolveActor(auth.ResolverFunc(
 		func(context.Context, *http.Request) (auth.ActorContext, error) {
@@ -90,7 +90,7 @@ func TestProtectedHTTPHandlerDoesNotCallServiceWhenActorResolutionFails(t *testi
 }
 
 // SEC-AUTHN-002
-func TestProtectedHTTPHandlerRejectsInvalidResolvedContext(t *testing.T) {
+func TestSEC_AUTHN_002_ProtectedHTTPHandlerRejectsInvalidResolvedContext(t *testing.T) {
 	var serviceCalls atomic.Int32
 	middleware, err := httpx.ResolveActor(auth.ResolverFunc(
 		func(context.Context, *http.Request) (auth.ActorContext, error) {

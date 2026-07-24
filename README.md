@@ -32,11 +32,18 @@ make migrate
 make dev-api
 make dev-worker
 make test-all
+make test-security
 ```
 
 Migrations are embedded in the admin binary and run separately before
 application startup. They are forward-only in production; see
 `docs/operations/database-migrations.md` before an incompatible schema change.
+
+`make test-security` is a required executable gate. Performance coverage is
+deferred to the work packages that introduce representative workloads:
+`make test-performance` reports `NOT RUN` and exits non-zero until then, while
+`make test-all` records that deferral without presenting it as passing
+evidence.
 
 ## Docker Compose quick start
 
@@ -63,7 +70,10 @@ local development.
 Keep `.env` untracked. External SMTP and AI providers are disabled by default;
 their credentials and runtime adapters are introduced by their owning work
 packages. Before using a non-development mode, replace both local-only cookie
-keys and provide secrets through the deployment environment.
+keys and provide secrets through the deployment environment. Production mode
+fails fast when either documented development placeholder is retained or a
+cookie key is missing; configuration errors identify only the field and never
+echo the rejected key.
 
 `APP_CORS_ALLOWED_ORIGINS` is a comma-separated exact-origin allowlist. Leave it
 empty for same-origin deployments; configured production origins must use

@@ -7,6 +7,7 @@ GO_BUILD_CACHE ?= /tmp/recruitment-automation-go-build-cache
 STATICCHECK_CACHE ?= /tmp/recruitment-automation-staticcheck-cache
 GO_COMMAND := env -u GOROOT GOCACHE="$(GO_BUILD_CACHE)" go
 GO_FLAGS ?= -buildvcs=false
+SECURITY_TEST_PATTERN ?= ^TestSEC_
 MIGRATION_DB ?=
 MIGRATION_DIR := db/migrations
 COMPOSE_FILE ?= docker-compose.yml
@@ -77,21 +78,37 @@ test-e2e: ## Run the Playwright suite; use Compose automatically once its file e
 		npm --prefix web run test:e2e; \
 	fi
 
-test-security: ## Run centralized security tests when packages are present.
-	@if find tests/security -type f -name '*_test.go' -print -quit | grep -q .; then \
-		$(GO_COMMAND) test $(GO_FLAGS) ./tests/security/...; \
-	else \
-		echo "security tests skipped: no executable test cases yet"; \
-	fi
+test-security: ## Run every executable Go security case and fail if none are selected.
+	@packages=(./tests/backend/unit/... ./tests/backend/integration/...); \
+	if find tests/security -type f -name '*_test.go' -print -quit | grep -q .; then \
+		packages+=(./tests/security/...); \
+	fi; \
+	$(GO_COMMAND) test $(GO_FLAGS) "$${packages[@]}" \
+		-run '$(SECURITY_TEST_PATTERN)' \
+		-json | awk '\
+			{ print } \
+			/"Action":"pass".*"Test":"TestSEC_/ { passed = 1 } \
+			END { \
+				if (!passed) { \
+					print "security tests failed: no passing TestSEC_* case was executed" > "/dev/stderr"; \
+					exit 1; \
+				} \
+			}'
 
-test-performance: ## Run centralized performance tests when packages are present.
+test-performance: ## Run performance tests, or fail explicitly while the suite is deferred.
 	@if find tests/performance -type f -name '*_test.go' -print -quit | grep -q .; then \
 		$(GO_COMMAND) test $(GO_FLAGS) ./tests/performance/...; \
 	else \
-		echo "performance tests skipped: no executable test cases yet"; \
+		echo "performance tests NOT RUN: no representative workload exists yet; deferred to its owning work package" >&2; \
+		exit 2; \
 	fi
 
-test-all: test-unit test-integration test-e2e test-security test-performance ## Run all test suites in dependency order.
+test-all: test-unit test-integration test-e2e test-security ## Run every currently required suite in dependency order.
+	@if find tests/performance -type f -name '*_test.go' -print -quit | grep -q .; then \
+		$(MAKE) --no-print-directory test-performance; \
+	else \
+		echo "performance suite NOT RUN (deferred): invoke 'make test-performance' to confirm its non-pass status"; \
+	fi
 
 architecture: ## Run the architecture governance gate.
 	@./scripts/check-architecture.sh

@@ -124,3 +124,27 @@ test("given native development, dev targets load the untracked root environment 
   assert.match(makefile, /^dev-worker:[\s\S]*?\$\(LOAD_ENV\).*\.\/cmd\/worker/m)
   assert.match(makefile, /^dev-web:[\s\S]*?\$\(LOAD_ENV\).*npm --prefix web run dev/m)
 })
+
+// NFR-LOCAL-008
+test("given public development cookie placeholders, Compose distributes exactly the documented values", async () => {
+  const environment = await read(".env.example")
+  const compose = await read("docker-compose.yml")
+  const values = new Map(
+    environment
+      .split(/\r?\n/)
+      .filter((line) => line && !line.startsWith("#") && line.includes("="))
+      .map((line) => {
+        const separator = line.indexOf("=")
+        return [line.slice(0, separator), line.slice(separator + 1)]
+      }),
+  )
+
+  for (const name of ["APP_COOKIE_HASH_KEY", "APP_COOKIE_BLOCK_KEY"]) {
+    const value = values.get(name)
+    assert.ok(value, `${name} must have a public development placeholder`)
+    assert.ok(
+      compose.includes(`${name}: \${${name}:-${value}}`),
+      `Compose default for ${name} must match .env.example`,
+    )
+  }
+})

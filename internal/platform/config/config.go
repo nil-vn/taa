@@ -23,6 +23,12 @@ const (
 	defaultShutdownTimeout = 10 * time.Second
 	maxBodyLimit           = int64(100 << 20)
 	maxUploadLimit         = int64(500 << 20)
+
+	// These values are public local-development placeholders distributed in
+	// .env.example and docker-compose.yml. They are never valid production
+	// secrets, even though they satisfy the cookie key length requirements.
+	localDevelopmentCookieHashKey  = "local-development-only-cookie-hash-key-change-before-production"
+	localDevelopmentCookieBlockKey = "local-development-block-key-32!!"
 )
 
 // Mode controls environment-specific safety validation.
@@ -498,6 +504,8 @@ func isMemoryDatabase(path string) bool {
 func isLocalOnlyKey(value string) bool {
 	lower := strings.ToLower(value)
 	return value == "" ||
+		value == localDevelopmentCookieHashKey ||
+		value == localDevelopmentCookieBlockKey ||
 		strings.Contains(lower, "local-development-only") ||
 		strings.Contains(lower, "local-dev-")
 }

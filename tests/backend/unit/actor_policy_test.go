@@ -65,7 +65,7 @@ func TestActorContextUsesCanonicalTypesRolesAndImmutableAssignmentScope(t *testi
 }
 
 // SEC-AUTHZ-001
-func TestPolicyDeniesByDefaultAndOnlyAllowsExplicitActorTypesAndRoles(t *testing.T) {
+func TestSEC_AUTHZ_001_PolicyDeniesByDefaultAndOnlyAllowsExplicitActorTypesAndRoles(t *testing.T) {
 	staff, err := auth.NewStaffContext("user-001", "tenant-001", auth.RoleRecruiter, nil)
 	if err != nil {
 		t.Fatalf("create staff actor: %v", err)
@@ -98,7 +98,7 @@ func TestPolicyDeniesByDefaultAndOnlyAllowsExplicitActorTypesAndRoles(t *testing
 }
 
 // SEC-TENANT-001
-func TestPolicyHidesCrossTenantAndUnassignedResources(t *testing.T) {
+func TestSEC_TENANT_001_PolicyHidesCrossTenantAndUnassignedResources(t *testing.T) {
 	assignment, err := auth.NewAssignment(auth.AssignmentTargetJob, "job-allowed")
 	if err != nil {
 		t.Fatalf("create assignment: %v", err)
@@ -132,7 +132,7 @@ func TestPolicyHidesCrossTenantAndUnassignedResources(t *testing.T) {
 }
 
 // SEC-AUTHZ-002
-func TestPolicyRequiresAssignmentCapabilityForSensitiveAction(t *testing.T) {
+func TestSEC_AUTHZ_002_PolicyRequiresAssignmentCapabilityForSensitiveAction(t *testing.T) {
 	withoutDecision, err := auth.NewAssignment(auth.AssignmentTargetJob, "job-001")
 	if err != nil {
 		t.Fatalf("create assignment without capability: %v", err)

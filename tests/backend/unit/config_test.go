@@ -10,8 +10,10 @@ import (
 )
 
 const (
-	validHashKey  = "development-hash-key-with-at-least-32-characters"
-	validBlockKey = "0123456789abcdef0123456789abcdef"
+	validHashKey              = "synthetic-hash-key-with-at-least-32-characters"
+	validBlockKey             = "0123456789abcdef0123456789abcdef"
+	publicDevelopmentHashKey  = "local-development-only-cookie-hash-key-change-before-production"
+	publicDevelopmentBlockKey = "local-development-block-key-32!!"
 )
 
 // NFR-CONFIG-001
@@ -97,8 +99,8 @@ func TestNFR_CONFIG_003_given_unsafe_production_values_when_loading_then_fails_f
 	t.Setenv("APP_MODE", "production")
 	t.Setenv("APP_DB_PATH", ":memory:")
 	t.Setenv("APP_STORAGE_PATH", "./data/files")
-	t.Setenv("APP_COOKIE_HASH_KEY", "local-development-only-cookie-hash-key-change-before-production")
-	t.Setenv("APP_COOKIE_BLOCK_KEY", "local-development-only-key-123")
+	t.Setenv("APP_COOKIE_HASH_KEY", publicDevelopmentHashKey)
+	t.Setenv("APP_COOKIE_BLOCK_KEY", publicDevelopmentBlockKey)
 	t.Setenv("APP_SMTP_ENABLED", "true")
 	t.Setenv("APP_SMTP_HOST", "smtp.example.invalid")
 	t.Setenv("APP_SMTP_TLS", "false")
@@ -196,6 +198,51 @@ func TestNFR_CONFIG_006_given_valid_production_environment_when_loading_then_suc
 	}
 }
 
+// NFR-CONFIG-007
+func TestNFR_CONFIG_007_given_public_or_missing_cookie_keys_in_production_when_loading_then_rejects_without_leaking_values(t *testing.T) {
+	tests := []struct {
+		name     string
+		hashKey  string
+		blockKey string
+		fields   []string
+	}{
+		{
+			name:     "public development hash key",
+			hashKey:  publicDevelopmentHashKey,
+			blockKey: validBlockKey,
+			fields:   []string{"APP_COOKIE_HASH_KEY"},
+		},
+		{
+			name:     "public development block key",
+			hashKey:  validHashKey,
+			blockKey: publicDevelopmentBlockKey,
+			fields:   []string{"APP_COOKIE_BLOCK_KEY"},
+		},
+		{
+			name:     "missing cookie keys",
+			hashKey:  "",
+			blockKey: "",
+			fields:   []string{"APP_COOKIE_HASH_KEY", "APP_COOKIE_BLOCK_KEY"},
+		},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			setValidProductionEnvironment(t)
+			t.Setenv("APP_COOKIE_HASH_KEY", tt.hashKey)
+			t.Setenv("APP_COOKIE_BLOCK_KEY", tt.blockKey)
+
+			_, err := config.Load()
+			assertInvalidFields(t, err, tt.fields...)
+			for _, secret := range []string{tt.hashKey, tt.blockKey} {
+				if secret != "" && strings.Contains(err.Error(), secret) {
+					t.Fatalf("validation error leaked cookie key: %v", err)
+				}
+			}
+		})
+	}
+}
+
 func setValidDevelopmentEnvironment(t *testing.T) {
 	t.Helper()
 	values := map[string]string{
@@ -231,6 +278,17 @@ func setValidDevelopmentEnvironment(t *testing.T) {
 	for key, value := range values {
 		t.Setenv(key, value)
 	}
+}
+
+func setValidProductionEnvironment(t *testing.T) {
+	t.Helper()
+	setValidDevelopmentEnvironment(t)
+	t.Setenv("APP_MODE", "production")
+	t.Setenv("APP_DB_PATH", "/var/lib/recruitment-automation/app.db")
+	t.Setenv("APP_CORS_ALLOWED_ORIGINS", "https://app.example.invalid")
+	t.Setenv("APP_STORAGE_PATH", "/var/lib/recruitment-automation/files")
+	t.Setenv("APP_COOKIE_HASH_KEY", validHashKey)
+	t.Setenv("APP_COOKIE_BLOCK_KEY", validBlockKey)
 }
 
 func assertInvalidFields(t *testing.T, err error, fields ...string) {

@@ -193,7 +193,7 @@ func TestAuditWriterParticipatesInBusinessTransactionCommitAndRollback(t *testin
 }
 
 // SEC-AUDIT-001
-func TestAuditEventsRejectUpdateAndDeleteEvenThroughDirectDatabaseAccess(t *testing.T) {
+func TestSEC_AUDIT_001_AuditEventsRejectUpdateAndDeleteEvenThroughDirectDatabaseAccess(t *testing.T) {
 	runtime := openMigratedAuditRuntime(t)
 	writer := newAuditWriter(
 		t,
