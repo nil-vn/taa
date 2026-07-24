@@ -2,7 +2,6 @@ package integration_test
 
 import (
 	"context"
-	"database/sql"
 	"errors"
 	"path/filepath"
 	"testing"
@@ -70,6 +69,7 @@ func TestDatabaseRuntimeEnforcesForeignKeys(t *testing.T) {
 }
 
 // NFR-DATABASE-003
+// NFR-CONCURRENCY-002
 func TestDatabaseRuntimeTransactionCommitsAndRollsBack(t *testing.T) {
 	runtime := openDatabaseRuntime(t, "transactions.db", platformdatabase.DefaultBusyTimeout)
 	database := runtime.SQLDB()
@@ -78,16 +78,22 @@ func TestDatabaseRuntimeTransactionCommitsAndRollsBack(t *testing.T) {
 		t.Fatalf("create transaction fixture: %v", err)
 	}
 
-	if err := runtime.InTransaction(context.Background(), func(transaction *sql.Tx) error {
-		_, err := transaction.Exec(`INSERT INTO records (value) VALUES ('committed')`)
+	if err := runtime.InTransaction(context.Background(), func(transaction platformdatabase.DBTX) error {
+		_, err := transaction.ExecContext(
+			context.Background(),
+			`INSERT INTO records (value) VALUES ('committed')`,
+		)
 		return err
 	}); err != nil {
 		t.Fatalf("commit transaction: %v", err)
 	}
 
 	rollbackCause := errors.New("reject transaction")
-	err := runtime.InTransaction(context.Background(), func(transaction *sql.Tx) error {
-		if _, err := transaction.Exec(`INSERT INTO records (value) VALUES ('rolled back')`); err != nil {
+	err := runtime.InTransaction(context.Background(), func(transaction platformdatabase.DBTX) error {
+		if _, err := transaction.ExecContext(
+			context.Background(),
+			`INSERT INTO records (value) VALUES ('rolled back')`,
+		); err != nil {
 			return err
 		}
 		return rollbackCause
@@ -123,8 +129,11 @@ func TestDatabaseRuntimeHonorsBusyTimeoutUnderWriterContention(t *testing.T) {
 	writerReady := make(chan error, 1)
 	writerDone := make(chan error, 1)
 	go func() {
-		err := first.InTransaction(context.Background(), func(transaction *sql.Tx) error {
-			if _, err := transaction.Exec(`INSERT INTO records (value) VALUES ('first')`); err != nil {
+		err := first.InTransaction(context.Background(), func(transaction platformdatabase.DBTX) error {
+			if _, err := transaction.ExecContext(
+				context.Background(),
+				`INSERT INTO records (value) VALUES ('first')`,
+			); err != nil {
 				return err
 			}
 			writerReady <- nil
@@ -143,8 +152,11 @@ func TestDatabaseRuntimeHonorsBusyTimeoutUnderWriterContention(t *testing.T) {
 	if err := <-writerReady; err != nil {
 		t.Fatalf("start first writer transaction: %v", err)
 	}
-	err := second.InTransaction(context.Background(), func(transaction *sql.Tx) error {
-		_, err := transaction.Exec(`INSERT INTO records (value) VALUES ('second')`)
+	err := second.InTransaction(context.Background(), func(transaction platformdatabase.DBTX) error {
+		_, err := transaction.ExecContext(
+			context.Background(),
+			`INSERT INTO records (value) VALUES ('second')`,
+		)
 		return err
 	})
 	close(release)

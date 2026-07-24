@@ -93,7 +93,7 @@ func (runtime *Runtime) Health(ctx context.Context) error {
 }
 
 // InTransaction runs work in a short transaction, committing only on success.
-func (runtime *Runtime) InTransaction(ctx context.Context, work func(*sql.Tx) error) (err error) {
+func (runtime *Runtime) InTransaction(ctx context.Context, work TransactionWork) (err error) {
 	if work == nil {
 		return errors.New("database transaction work is required")
 	}
