@@ -1,0 +1,11 @@
+extends:
+  - recommended
+
+rules:
+  # The WP-00 contract intentionally declares reusable components before their
+  # owning feature work packages add endpoints that reference them.
+  no-unused-components: off
+  # Health probes deliberately expose only success/readiness responses.
+  operation-4xx-response: off
+  # The MVP is proprietary and has no public license URL or SPDX identifier.
+  info-license-strict: off

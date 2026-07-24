@@ -1,0 +1,17 @@
+.git
+.github
+.agents
+.codex
+.env
+.env.*
+!.env.example
+
+**/*.db
+**/*.db-shm
+**/*.db-wal
+data
+bin
+web/dist
+web/node_modules
+test-results
+playwright-report

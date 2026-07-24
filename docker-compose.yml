@@ -1,0 +1,48 @@
+name: recruitment-automation
+
+services:
+  api:
+    build:
+      context: .
+      target: runtime
+    init: true
+    environment:
+      APP_MODE: ${APP_MODE:-development}
+      APP_HTTP_ADDR: ${APP_HTTP_ADDR:-:8080}
+      APP_DB_PATH: /var/lib/recruitment-automation/app.db
+      APP_STORAGE_DRIVER: ${APP_STORAGE_DRIVER:-filesystem}
+      APP_STORAGE_PATH: /var/lib/recruitment-automation/files
+      APP_COOKIE_HASH_KEY: ${APP_COOKIE_HASH_KEY:-local-development-only-cookie-hash-key-change-before-production}
+      APP_COOKIE_BLOCK_KEY: ${APP_COOKIE_BLOCK_KEY:-local-development-only-cookie-block-key-change-before-production}
+      APP_SMTP_ENABLED: ${APP_SMTP_ENABLED:-false}
+      APP_AI_ENABLED: ${APP_AI_ENABLED:-false}
+      APP_LOG_LEVEL: ${APP_LOG_LEVEL:-debug}
+      APP_METRICS_ENABLED: ${APP_METRICS_ENABLED:-true}
+      APP_BODY_LIMIT_BYTES: ${APP_BODY_LIMIT_BYTES:-1048576}
+    ports:
+      - "${APP_PORT:-8080}:8080"
+    read_only: true
+    security_opt:
+      - no-new-privileges:true
+    tmpfs:
+      - /tmp
+    volumes:
+      - app_data:/var/lib/recruitment-automation
+
+  web:
+    build:
+      context: .
+      target: web-development
+    environment:
+      VITE_API_BASE_URL: ${VITE_API_BASE_URL:-http://localhost:8080/api/v1}
+    ports:
+      - "${WEB_PORT:-5173}:5173"
+    volumes:
+      - ./web:/workspace/web
+      - web_node_modules:/workspace/web/node_modules
+
+volumes:
+  app_data:
+    name: recruitment-automation-app-data
+  web_node_modules:
+    name: recruitment-automation-web-node-modules

@@ -1,0 +1,18 @@
+#!/usr/bin/env bash
+
+set -euo pipefail
+
+case "${1:-}" in
+  rev-parse | diff)
+    exit 0
+    ;;
+  ls-files)
+    printf '%s\n' generated.txt
+    ;;
+  status)
+    printf '%s\n' " M generated.txt"
+    ;;
+  *)
+    exit 2
+    ;;
+esac
