@@ -19,9 +19,9 @@ make verify
 make dev-web
 ```
 
-The API, worker and admin commands are scaffold entrypoints. Their long-running
-lifecycle and configuration loading begin in WP-02, so `make dev-api` currently
-performs a successful startup smoke check and exits.
+The API listens on `APP_HTTP_ADDR` and exposes liveness/readiness at
+`/api/v1/health/live` and `/api/v1/health/ready`. The worker remains a scaffold
+entrypoint until its WP-04 lifecycle is implemented.
 
 Useful commands:
 
@@ -48,9 +48,8 @@ make compose-logs
 make compose-down
 ```
 
-The web development server is available at `http://localhost:5173`. The API
-container is built and smoke-started, but it exits until the server lifecycle
-is implemented by WP-02.
+The web development server is available at `http://localhost:5173`, and the API
+is available at `http://localhost:8080`.
 
 Compose stores SQLite and filesystem assets in the named
 `recruitment-automation-app-data` volume. `make compose-down` preserves that

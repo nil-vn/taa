@@ -86,7 +86,7 @@ test("given local configuration, secrets and generated local data are excluded f
 })
 
 // NFR-LOCAL-005
-test("given a clean checkout, the quick start documents native and Compose verification without claiming WP-02 behavior", async () => {
+test("given a clean checkout, the quick start documents native and Compose verification with API health", async () => {
   const readme = await read("README.md")
 
   for (const command of [
@@ -99,7 +99,8 @@ test("given a clean checkout, the quick start documents native and Compose verif
     assert.match(readme, new RegExp(command.replaceAll(".", "\\.")))
   }
 
-  assert.match(readme, /exits until the server lifecycle/)
+  assert.match(readme, /\/api\/v1\/health\/live/)
+  assert.match(readme, /\/api\/v1\/health\/ready/)
   assert.match(readme, /recruitment-automation-app-data/)
   assert.match(readme, /Keep `\.env` untracked/)
 })

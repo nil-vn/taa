@@ -1,9 +1,12 @@
 package integration_test
 
 import (
+	"bytes"
 	"context"
+	"log/slog"
 	"net/http"
 	"net/http/httptest"
+	"strings"
 	"sync/atomic"
 	"testing"
 
@@ -118,5 +121,40 @@ func TestProtectedHTTPHandlerRejectsInvalidResolvedContext(t *testing.T) {
 func TestResolveActorRequiresResolver(t *testing.T) {
 	if _, err := httpx.ResolveActor(nil); err == nil {
 		t.Fatal("nil resolver must be rejected")
+	}
+}
+
+// NFR-OBSERVABILITY-005
+func TestProtectedHTTPAccessLogIncludesActorAndOnlyMaskedTenant(t *testing.T) {
+	actor, err := auth.NewStaffContext("user-001", "tenant-sensitive-001", auth.RoleAdmin, nil)
+	if err != nil {
+		t.Fatalf("create actor: %v", err)
+	}
+	middleware, err := httpx.ResolveActor(auth.ResolverFunc(
+		func(context.Context, *http.Request) (auth.ActorContext, error) {
+			return actor, nil
+		},
+	))
+	if err != nil {
+		t.Fatalf("create actor middleware: %v", err)
+	}
+	var logs bytes.Buffer
+	router := newHTTPTestRouter(t, httpx.Options{
+		Logger: slog.New(slog.NewJSONHandler(&logs, nil)),
+	})
+	router.With(middleware).Get("/protected-log", func(response http.ResponseWriter, _ *http.Request) {
+		response.WriteHeader(http.StatusNoContent)
+	})
+
+	router.ServeHTTP(
+		httptest.NewRecorder(),
+		httptest.NewRequest(http.MethodGet, "/protected-log", nil),
+	)
+	if !strings.Contains(logs.String(), `"actor_id":"user-001"`) ||
+		!strings.Contains(logs.String(), `"tenant_id":"sha256:`) {
+		t.Fatalf("protected access log missing actor/masked tenant: %s", logs.String())
+	}
+	if strings.Contains(logs.String(), "tenant-sensitive-001") {
+		t.Fatalf("protected access log leaked raw tenant ID: %s", logs.String())
 	}
 }

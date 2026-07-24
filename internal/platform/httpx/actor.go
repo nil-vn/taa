@@ -27,6 +27,7 @@ func ResolveActor(resolver auth.Resolver) (func(http.Handler) http.Handler, erro
 				WriteError(response, request, err)
 				return
 			}
+			setAccessLogActor(request.Context(), actor)
 			next.ServeHTTP(response, request.WithContext(ctx))
 		})
 	}, nil

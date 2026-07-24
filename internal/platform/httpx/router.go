@@ -9,6 +9,7 @@ import (
 	"github.com/go-chi/chi/v5"
 
 	"recruitment-automation/internal/platform/idgen"
+	"recruitment-automation/internal/platform/observability"
 )
 
 // Options configures the cross-cutting middleware applied to the root router.
@@ -19,6 +20,7 @@ type Options struct {
 	AllowedOrigins []string
 	RequestTimeout time.Duration
 	Production     bool
+	Metrics        *observability.Registry
 }
 
 // NewRouter returns the root router with the platform middleware baseline.
@@ -44,7 +46,7 @@ func NewRouter(options Options) (chi.Router, error) {
 	router := chi.NewRouter()
 	router.Use(
 		requestIDMiddleware(options.IDGenerator),
-		accessLogMiddleware(options.Logger),
+		accessLogMiddleware(options.Logger, options.Metrics),
 		securityHeadersMiddleware(options.Production),
 		corsMiddleware(allowedOrigins),
 		timeoutMiddleware(options.RequestTimeout),

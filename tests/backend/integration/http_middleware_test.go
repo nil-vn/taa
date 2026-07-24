@@ -304,6 +304,7 @@ func newHTTPTestRouter(t *testing.T, overrides httpx.Options) chi.Router {
 		options.RequestTimeout = overrides.RequestTimeout
 	}
 	options.Production = overrides.Production
+	options.Metrics = overrides.Metrics
 
 	router, err := httpx.NewRouter(options)
 	if err != nil {

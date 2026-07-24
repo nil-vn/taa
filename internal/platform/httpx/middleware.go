@@ -11,25 +11,53 @@ import (
 	"time"
 
 	"recruitment-automation/internal/platform/apperror"
+	"recruitment-automation/internal/platform/observability"
 )
 
-func accessLogMiddleware(logger *slog.Logger) func(http.Handler) http.Handler {
+func accessLogMiddleware(
+	logger *slog.Logger,
+	metrics *observability.Registry,
+) func(http.Handler) http.Handler {
 	return func(next http.Handler) http.Handler {
 		return http.HandlerFunc(func(response http.ResponseWriter, request *http.Request) {
 			startedAt := time.Now()
 			recorder := &responseRecorder{ResponseWriter: response}
 			next.ServeHTTP(recorder, request)
-			logger.Info(
-				"HTTP request completed",
+			duration := time.Since(startedAt)
+			recordHTTPMetrics(metrics, recorder.statusCode(), duration)
+			attributes := []any{
 				"request_id", RequestID(request.Context()),
 				"method", request.Method,
 				"path", request.URL.Path,
 				"status", recorder.statusCode(),
 				"response_bytes", recorder.bytes,
-				"duration_ms", time.Since(startedAt).Milliseconds(),
-			)
+				"duration_ms", duration.Milliseconds(),
+			}
+			if actorID, tenantID := accessLogActor(request.Context()); actorID != "" {
+				attributes = append(
+					attributes,
+					"actor_id", actorID,
+					"tenant_id", tenantID,
+				)
+			}
+			logger.Info("HTTP request completed", attributes...)
 		})
 	}
+}
+
+func recordHTTPMetrics(
+	metrics *observability.Registry,
+	status int,
+	duration time.Duration,
+) {
+	if metrics == nil {
+		return
+	}
+	_ = metrics.IncrementCounter(observability.MetricHTTPRequestsTotal)
+	if status >= http.StatusBadRequest {
+		_ = metrics.IncrementCounter(observability.MetricHTTPErrorsTotal)
+	}
+	_ = metrics.ObserveDuration(observability.MetricHTTPRequestDuration, duration)
 }
 
 func recoveryMiddleware(logger *slog.Logger) func(http.Handler) http.Handler {
