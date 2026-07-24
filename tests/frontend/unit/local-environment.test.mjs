@@ -58,7 +58,10 @@ test("given Compose development, persistent application data uses an explicit na
   assert.match(compose, /target: runtime/)
   assert.match(compose, /target: web-development/)
   assert.match(compose, /app_data:\/var\/lib\/recruitment-automation/)
-  assert.match(compose, /name: recruitment-automation-app-data/)
+  assert.match(
+    compose,
+    /name: \$\{APP_DATA_VOLUME:-recruitment-automation-app-data\}/,
+  )
   assert.match(compose, /read_only: true/)
   assert.match(compose, /no-new-privileges:true/)
   assert.doesNotMatch(compose, /\/var\/run\/docker\.sock/)
@@ -147,4 +150,27 @@ test("given public development cookie placeholders, Compose distributes exactly 
       `Compose default for ${name} must match .env.example`,
     )
   }
+})
+
+// NFR-LOCAL-009
+test("given a clean native or Compose start, migrations complete before the API starts on the same database", async () => {
+  const makefile = await read("Makefile")
+  const compose = await read("docker-compose.yml")
+
+  assert.match(makefile, /^dev: migrate /m)
+  assert.match(makefile, /^migrate:[\s\S]*?\.\/cmd\/admin migrate/m)
+  assert.match(makefile, /^dev-api:[\s\S]*?\.\/cmd\/api/m)
+
+  assert.match(compose, /^  migrate:$/m)
+  assert.match(compose, /entrypoint: \["\/app\/admin"\]/)
+  assert.match(compose, /command: \["migrate"\]/)
+  assert.match(compose, /^  api:$/m)
+  assert.match(
+    compose,
+    /depends_on:\s*\n\s*migrate:\s*\n\s*condition: service_completed_successfully/,
+  )
+  assert.match(compose, /APP_DB_PATH: \/var\/lib\/recruitment-automation\/app\.db/)
+  assert.match(compose, /app_data:\/var\/lib\/recruitment-automation/)
+  assert.match(compose, /environment: \*app-environment/)
+  assert.match(compose, /<<: \*app-runtime/)
 })

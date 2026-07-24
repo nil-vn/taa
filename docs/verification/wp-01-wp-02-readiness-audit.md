@@ -197,6 +197,23 @@ Acceptance:
 - clean Compose/native workflow chạy theo đúng thứ tự và dùng cùng DB volume;
 - OpenAPI, runbook, tests và traceability đồng bộ.
 
+**Remediation status (2026-07-24): RESOLVED**
+
+- API inject `SchemaReadinessChecker` với chính embedded migration set và không
+  gọi migration; fresh/behind, ahead hoặc malformed history trả readiness
+  `503`, current schema trả `200`;
+- failed-migration regression xác nhận schema không thể trở thành ready;
+- native `make dev` chạy admin migration trước API/frontend;
+- Compose dùng one-shot `migrate` service và cùng `app_data` volume/DB path;
+  `api` phụ thuộc `service_completed_successfully`;
+- clean native binary smoke pass (`503` trước migrate, `200` sau migrate);
+- clean Compose smoke pass với migrate exit `0`, API readiness `200` và cả hai
+  embedded versions applied; failure smoke làm migrate exit `1` và API giữ
+  trạng thái `Created`, không chạy;
+- `NFR-HEALTH-004`, `NFR-MIGRATION-005/006`, `NFR-LOCAL-009`, OpenAPI,
+  runbook và traceability đã đồng bộ; architecture gate, backend race tests và
+  authoritative `make verify` pass.
+
 ### R-03 — Panic sau partial write trả sai status và có thể lộ body
 
 **Mức độ:** Cao  

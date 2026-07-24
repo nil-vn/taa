@@ -140,7 +140,7 @@ paths:
       operationId: getReadiness
       tags: [Health]
       summary: Check whether the API can serve traffic
-      description: Checks required local dependencies such as the database; it does not call SMTP or AI providers.
+      description: Checks that the database is reachable and its migration set exactly matches the running application; it does not apply migrations or call SMTP or AI providers.
       security: []
       responses:
         "200":

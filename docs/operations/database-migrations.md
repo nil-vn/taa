@@ -28,19 +28,34 @@ From a configured native checkout:
 make migrate-status
 make migrate
 make migrate-status
+make dev-api
 ```
 
 For the Compose deployment, run the embedded administration binary against the
-same persistent volume before starting the API:
+same persistent volume before starting the API. The normal local workflow
+encodes this dependency:
 
 ```bash
-docker compose run --rm --entrypoint /app/admin api migrate status
-docker compose run --rm --entrypoint /app/admin api migrate
-docker compose run --rm --entrypoint /app/admin api migrate status
+make compose-up
+docker compose ps --all
+```
+
+The one-shot `migrate` service runs `/app/admin migrate` and must exit `0`
+before Compose starts `api`; both services inherit the same database path and
+mount the same `app_data` volume. If migration exits non-zero, Compose does not
+start the API. For an explicit pre-deployment status sequence:
+
+```bash
+docker compose run --rm --entrypoint /app/admin migrate migrate status
+docker compose run --rm migrate
+docker compose run --rm --entrypoint /app/admin migrate migrate status
+docker compose up -d api web
 ```
 
 Verify that the reported current version matches the highest migration in
-`db/migrations/`, then start the application and verify readiness.
+`db/migrations/`, then verify `/api/v1/health/ready`. Readiness returns `503`
+when the migration table is missing, behind, ahead or malformed; the API never
+applies or repairs migrations itself.
 
 ## Gate for an incompatible migration
 

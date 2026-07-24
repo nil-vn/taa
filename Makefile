@@ -115,7 +115,7 @@ architecture: ## Run the architecture governance gate.
 
 verify: architecture lint build test-all ## Run the authoritative local verification gate.
 
-dev: ## Start API and frontend development processes.
+dev: migrate ## Migrate the configured database, then start API and frontend development processes.
 	@$(MAKE) --no-print-directory -j2 dev-api dev-web
 
 dev-api: ## Run the API entrypoint.
@@ -127,7 +127,7 @@ dev-worker: ## Run the worker entrypoint.
 dev-web: ## Run the Vite development server.
 	@$(LOAD_ENV) npm --prefix web run dev
 
-compose-up: ## Build and start the local Compose stack.
+compose-up: ## Build, migrate, then start the local Compose stack.
 	@test -f "$(COMPOSE_FILE)" || { echo "Missing $(COMPOSE_FILE); it is introduced by WBS-01.07" >&2; exit 2; }
 	@docker compose -f "$(COMPOSE_FILE)" up -d --build
 

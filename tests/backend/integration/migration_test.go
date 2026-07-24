@@ -114,6 +114,39 @@ THIS IS NOT VALID SQL;
 	}
 }
 
+// NFR-MIGRATION-005
+func TestFailedMigrationLeavesSchemaNotReady(t *testing.T) {
+	runtime := openDatabaseRuntime(t, "failed-readiness-migration.db", platformdatabase.DefaultBusyTimeout)
+	migrationFiles := fstest.MapFS{
+		"00001_succeeds.sql": {
+			Data: []byte(`-- +goose Up
+CREATE TABLE migration_one_succeeded (id INTEGER PRIMARY KEY);
+`),
+		},
+		"00002_fails.sql": {
+			Data: []byte(`-- +goose Up
+THIS IS NOT VALID SQL;
+`),
+		},
+	}
+
+	migrator, err := platformdatabase.NewMigrator(runtime.SQLDB(), migrationFiles)
+	if err != nil {
+		t.Fatalf("create failing migrator: %v", err)
+	}
+	if _, err := migrator.Up(context.Background()); err == nil {
+		t.Fatal("failing migration succeeded")
+	}
+
+	checker, err := platformdatabase.NewSchemaReadinessChecker(runtime, migrationFiles)
+	if err != nil {
+		t.Fatalf("create schema readiness checker: %v", err)
+	}
+	if err := checker.Health(context.Background()); err == nil {
+		t.Fatal("schema became ready after a failed migration")
+	}
+}
+
 // NFR-MIGRATION-003
 func TestAdminMigrateCommandAppliesEmbeddedForwardOnlyMigrations(t *testing.T) {
 	repositoryRoot, err := filepath.Abs("../../..")

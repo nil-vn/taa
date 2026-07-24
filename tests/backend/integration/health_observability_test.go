@@ -13,7 +13,9 @@ import (
 
 	"github.com/go-chi/chi/v5"
 
+	"recruitment-automation/db/migrations"
 	"recruitment-automation/internal/platform/apperror"
+	platformdatabase "recruitment-automation/internal/platform/database"
 	"recruitment-automation/internal/platform/httpx"
 	"recruitment-automation/internal/platform/observability"
 	"recruitment-automation/tests/helpers/fakeclock"
@@ -118,6 +120,50 @@ func TestReadinessDatabaseFailureReturnsRedactedServiceUnavailable(t *testing.T)
 	}
 }
 
+// NFR-HEALTH-004
+func TestReadinessRejectsUnmigratedAndBrokenSchemaAndAcceptsCurrentSchema(t *testing.T) {
+	runtime := openDatabaseRuntime(t, "schema-readiness.db", platformdatabase.DefaultBusyTimeout)
+	checker, err := platformdatabase.NewSchemaReadinessChecker(runtime, migrations.Files)
+	if err != nil {
+		t.Fatalf("create schema readiness checker: %v", err)
+	}
+	router := newHealthTestRouter(t, checker)
+
+	assertReadinessStatus(t, router, http.StatusServiceUnavailable, "not_ready")
+
+	migrator, err := platformdatabase.NewMigrator(runtime.SQLDB(), migrations.Files)
+	if err != nil {
+		t.Fatalf("create migrator: %v", err)
+	}
+	if _, err := migrator.Up(context.Background()); err != nil {
+		t.Fatalf("migrate readiness database: %v", err)
+	}
+	assertReadinessStatus(t, router, http.StatusOK, "ready")
+
+	if _, err := runtime.SQLDB().ExecContext(
+		context.Background(),
+		`INSERT INTO schema_versions (version_id, is_applied) VALUES (99999, 1)`,
+	); err != nil {
+		t.Fatalf("add ahead schema version: %v", err)
+	}
+	assertReadinessStatus(t, router, http.StatusServiceUnavailable, "not_ready")
+	if _, err := runtime.SQLDB().ExecContext(
+		context.Background(),
+		`DELETE FROM schema_versions WHERE version_id = 99999`,
+	); err != nil {
+		t.Fatalf("remove ahead schema version: %v", err)
+	}
+
+	if _, err := runtime.SQLDB().ExecContext(
+		context.Background(),
+		`DROP TABLE schema_versions;
+		 CREATE TABLE schema_versions (broken_column TEXT NOT NULL)`,
+	); err != nil {
+		t.Fatalf("break schema migration history: %v", err)
+	}
+	assertReadinessStatus(t, router, http.StatusServiceUnavailable, "not_ready")
+}
+
 // NFR-OBSERVABILITY-004
 func TestHTTPMiddlewareRecordsRequestErrorAndLatencyMetrics(t *testing.T) {
 	registry := observability.NewRegistry(true)
@@ -153,7 +199,7 @@ func TestHTTPMiddlewareRecordsRequestErrorAndLatencyMetrics(t *testing.T) {
 
 func newHealthTestRouter(
 	t *testing.T,
-	checker *countingDatabaseChecker,
+	checker observability.DatabaseChecker,
 ) chi.Router {
 	t.Helper()
 	health, err := observability.NewHealthService(
@@ -171,4 +217,35 @@ func newHealthTestRouter(
 		}
 	})
 	return router
+}
+
+func assertReadinessStatus(t *testing.T, router chi.Router, wantCode int, wantStatus string) {
+	t.Helper()
+	response := httptest.NewRecorder()
+	router.ServeHTTP(
+		response,
+		httptest.NewRequest(http.MethodGet, "/api/v1/health/ready", nil),
+	)
+	if response.Code != wantCode {
+		t.Fatalf(
+			"readiness status code = %d, want %d; body=%s",
+			response.Code,
+			wantCode,
+			response.Body.String(),
+		)
+	}
+	if wantCode == http.StatusOK {
+		var body observability.ReadinessResponse
+		if err := json.Unmarshal(response.Body.Bytes(), &body); err != nil {
+			t.Fatalf("decode readiness response: %v", err)
+		}
+		if body.Status != wantStatus || body.Checks["database"] != "ok" {
+			t.Fatalf("readiness body = %+v, want status %q", body, wantStatus)
+		}
+		return
+	}
+	envelope := decodeErrorEnvelope(t, response)
+	if envelope.Code != string(apperror.CodeServiceUnavailable) {
+		t.Fatalf("readiness envelope = %+v", envelope)
+	}
 }

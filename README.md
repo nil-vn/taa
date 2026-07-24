@@ -16,12 +16,14 @@ scope and implementation order are defined by `spec.md` and
 cp .env.example .env
 npm ci --prefix web
 make verify
-make dev-web
+make dev
 ```
 
 The API listens on `APP_HTTP_ADDR` and exposes liveness/readiness at
 `/api/v1/health/live` and `/api/v1/health/ready`. The worker remains a scaffold
-entrypoint until its WP-04 lifecycle is implemented.
+entrypoint until its WP-04 lifecycle is implemented. `make dev` runs the
+separate admin migration command to completion before it starts the API and
+frontend. If a migration fails, the development API is not started.
 
 Useful commands:
 
@@ -38,6 +40,9 @@ make test-security
 Migrations are embedded in the admin binary and run separately before
 application startup. They are forward-only in production; see
 `docs/operations/database-migrations.md` before an incompatible schema change.
+Starting `make dev-api` directly does not migrate; run `make migrate` first.
+An API connected to a missing, behind, ahead or malformed migration history
+stays live for diagnostics but returns `503` from readiness.
 
 `make test-security` is a required executable gate. Performance coverage is
 deferred to the work packages that introduce representative workloads:
@@ -60,9 +65,11 @@ is available at `http://localhost:8080`.
 
 Compose stores SQLite and filesystem assets in the named
 `recruitment-automation-app-data` volume. `make compose-down` preserves that
-volume. To remove local data intentionally, use Docker's explicit volume
-removal command after confirming the volume name; never use production data for
-local development.
+volume. A one-shot `migrate` service mounts that same volume; Compose starts the
+API only after migration exits successfully. A migration failure therefore
+leaves the API stopped. To remove local data intentionally, use Docker's
+explicit volume removal command after confirming the volume name; never use
+production data for local development.
 
 ## Configuration and secrets
 

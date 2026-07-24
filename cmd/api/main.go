@@ -13,6 +13,7 @@ import (
 
 	"github.com/go-chi/chi/v5"
 
+	"recruitment-automation/db/migrations"
 	"recruitment-automation/internal/platform/clock"
 	"recruitment-automation/internal/platform/config"
 	"recruitment-automation/internal/platform/database"
@@ -69,7 +70,11 @@ func run(ctx context.Context, cfg config.Config, logger *slog.Logger) error {
 		return err
 	}
 
-	health, err := observability.NewHealthService("api", clock.NewSystemClock(), runtime)
+	readinessDatabase, err := database.NewSchemaReadinessChecker(runtime, migrations.Files)
+	if err != nil {
+		return err
+	}
+	health, err := observability.NewHealthService("api", clock.NewSystemClock(), readinessDatabase)
 	if err != nil {
 		return err
 	}
