@@ -262,9 +262,10 @@ Milestone:
   - Load/validate app mode, HTTP address, DB path, cookie keys, storage, SMTP, AI, limits và observability.
   - Fail fast nếu thiếu production secret hoặc cấu hình không an toàn.
   - Completion (2026-07-24): thêm typed configuration trong `internal/platform/config` cho toàn bộ nhóm cấu hình yêu cầu, conditional validation cho filesystem/S3, SMTP và AI, giới hạn body/upload/timeout, log level/metrics, cùng production guards cho persistent path, cookie key mẫu, SMTP TLS và provider HTTPS. API/worker/admin đều load configuration trước lifecycle và exit non-zero bằng error đã redact khi không hợp lệ. `.env.example` và Compose env contract được đồng bộ. Test evidence: `NFR-CONFIG-001` đến `NFR-CONFIG-006` trong `tests/backend/unit/config_test.go`. Backend unit tests, valid entrypoint smoke, invalid-production exit check, `docker compose config --quiet`, architecture gate, build, integration tests và authoritative `make verify` đều pass; không đổi OpenAPI hoặc database vì task không thêm endpoint/schema.
-- [ ] **WBS-02.02 — Database runtime**
+- [x] **WBS-02.02 — Database runtime**
   - Mở SQLite với WAL, foreign keys, busy timeout và connection limits phù hợp single writer.
   - Cung cấp transaction runner, health check và graceful close.
+  - Completion (2026-07-24): thêm SQLite runtime trong `internal/platform/database` với WAL, enforced foreign keys, busy timeout 5 giây, pool giới hạn một connection cho single-writer deployment, startup verification, health query, idempotent graceful close và transaction runner commit/rollback. DB test harness dùng cùng production runtime. Test evidence: `NFR-DATABASE-001` đến `NFR-DATABASE-005` trong `tests/backend/integration/database_runtime_test.go`, bao phủ pragma/connection limit, foreign-key enforcement, commit/rollback, competing writers và health/close. `scripts/check-architecture.sh`, Go vet/Staticcheck cho package liên quan, integration tests và authoritative `make verify` đều pass; không đổi OpenAPI hoặc migration vì task không thêm endpoint/schema.
 - [ ] **WBS-02.03 — Migration baseline**
   - Tạo bảng schema version và migration runner qua `cmd/admin migrate`.
   - Quy ước migration forward-only ở production; bổ sung backup/runbook trước migration phá vỡ tương thích.

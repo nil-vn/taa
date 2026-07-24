@@ -3,7 +3,7 @@
 **Status:** Accepted baseline for MVP  
 **Requirement source:** `spec.md`  
 **Authorization source:** `docs/architecture/authorization-matrix.md`  
-**Last updated:** 2026-07-23
+**Last updated:** 2026-07-24
 
 Ma trận này là cầu nối giữa yêu cầu sản phẩm và implementation. Endpoint bên dưới là contract dự kiến; schema chi tiết được hoàn thiện trong work package tương ứng nhưng không được đổi security class hoặc domain meaning nếu chưa cập nhật tài liệu nguồn.
 
@@ -49,7 +49,7 @@ Ma trận này là cầu nối giữa yêu cầu sản phẩm và implementation
 | AI privacy/safety | AI | Redaction, context isolation, protected-attribute guard and no-auto-decision tests |
 | Secret/config safety | Platform config | Typed environment validation, conditional provider requirements, redacted errors and production fail-fast tests |
 | p95 read API < 500 ms | Platform + query owners | `tests/performance` on representative seed dataset; AI/email/file excluded |
-| SQLite single writer | Platform database | WAL/busy timeout assertions, contention and short-transaction tests |
+| SQLite single writer | Platform database | `tests/backend/integration/database_runtime_test.go`: `NFR-DATABASE-001` đến `NFR-DATABASE-005` (WAL/foreign keys/busy timeout, connection limit, commit/rollback, contention, health/close) |
 | Job idempotency/retry | Platform Jobs | Crash/lease/retry/dead-letter/duplicate-delivery integration tests |
 | RPO 24h/RTO 4h | Operations | Automated backup verification and scheduled restore drill |
 | Accessibility WCAG 2.1 AA core flows | Frontend | Component accessibility, keyboard E2E, contrast/manual audit |
@@ -107,3 +107,4 @@ Một thay đổi requirement chỉ được coi là đồng bộ khi cập nh�
 | WBS-01.06 | Go formatting/vet/Staticcheck, type-aware ESLint, strict TypeScript, frontend build, semantic OpenAPI lint, migration ordering and generated-code freshness | `Makefile`, `go.mod`, `redocly.yaml`, `web/eslint.config.js`, `web/package.json`, `scripts/check-migrations.sh`, `scripts/check-generated.sh` | `tests/frontend/unit/quality-gates.test.mjs`: `NFR-QUALITY-001` đến `NFR-QUALITY-004` | `make lint`, `make build`, `make test-unit`, `make test-integration`, `make verify`, production/full dependency audit, architecture gate |
 | WBS-01.07 | Native and Compose local workflow, multi-stage production image, public development configuration, secret/data exclusions and explicit persistent volumes | `.env.example`, `.gitignore`, `.dockerignore`, `Dockerfile`, `docker-compose.yml`, `README.md`, `Makefile` | `tests/frontend/unit/local-environment.test.mjs`: `NFR-LOCAL-001` đến `NFR-LOCAL-007` | native API/worker smoke, `docker compose config`, `make lint`, `make build`, `make test-unit`, `make test-integration`, `make verify`, architecture gate |
 | WBS-02.01 | Typed process configuration for app mode, HTTP, SQLite, cookies, storage, SMTP, AI, limits and observability with production safety validation | `internal/platform/config/config.go`, `cmd/api/main.go`, `cmd/worker/main.go`, `cmd/admin/main.go`, `.env.example`, `docker-compose.yml` | `tests/backend/unit/config_test.go`: `NFR-CONFIG-001` đến `NFR-CONFIG-006` | backend unit tests, valid entrypoint smoke, invalid-production exit check, Compose config, `make lint`, `make build`, `make test-integration`, `make verify`, architecture gate |
+| WBS-02.02 | SQLite runtime with verified WAL, foreign keys, busy timeout, single-connection writer pool, transaction runner, health check and graceful close | `internal/platform/database/runtime.go`, `tests/helpers/dbharness/harness.go` | `tests/backend/integration/database_runtime_test.go`: `NFR-DATABASE-001` đến `NFR-DATABASE-005` | architecture gate, Go vet/Staticcheck for affected packages, integration tests, `make verify` |
