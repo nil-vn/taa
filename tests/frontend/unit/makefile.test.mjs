@@ -41,7 +41,8 @@ test("given repository commands, backend, frontend and test paths are rooted exp
   const makefile = await readFile(makefilePath, "utf8")
 
   assert.match(makefile, /\$\(GO_COMMAND\) generate \.\/\.\.\./)
-  assert.match(makefile, /goose -dir "\$\(MIGRATION_DIR\)"/)
+  assert.match(makefile, /\.\/cmd\/admin migrate/)
+  assert.match(makefile, /\.\/cmd\/admin migrate status/)
   assert.match(makefile, /npm --prefix web run build/)
   assert.match(makefile, /\.\/tests\/backend\/unit\/\.\.\./)
   assert.match(makefile, /\.\/tests\/backend\/integration\/\.\.\./)

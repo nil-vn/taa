@@ -27,11 +27,16 @@ Useful commands:
 
 ```bash
 make help
+make migrate-status
+make migrate
 make dev-api
 make dev-worker
-make migrate
 make test-all
 ```
+
+Migrations are embedded in the admin binary and run separately before
+application startup. They are forward-only in production; see
+`docs/operations/database-migrations.md` before an incompatible schema change.
 
 ## Docker Compose quick start
 

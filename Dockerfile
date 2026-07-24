@@ -22,6 +22,7 @@ WORKDIR /workspace
 COPY go.mod go.sum ./
 RUN go mod download
 COPY cmd/ ./cmd/
+COPY db/migrations/ ./db/migrations/
 COPY internal/ ./internal/
 RUN CGO_ENABLED=0 go build -buildvcs=false -trimpath -o /out/api ./cmd/api \
   && CGO_ENABLED=0 go build -buildvcs=false -trimpath -o /out/worker ./cmd/worker \

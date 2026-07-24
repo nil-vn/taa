@@ -7,11 +7,12 @@ GO_BUILD_CACHE ?= /tmp/recruitment-automation-go-build-cache
 STATICCHECK_CACHE ?= /tmp/recruitment-automation-staticcheck-cache
 GO_COMMAND := env -u GOROOT GOCACHE="$(GO_BUILD_CACHE)" go
 GO_FLAGS ?= -buildvcs=false
-MIGRATION_DB ?= /tmp/recruitment-automation-dev.db
+MIGRATION_DB ?=
 MIGRATION_DIR := db/migrations
 COMPOSE_FILE ?= docker-compose.yml
 ENV_FILE ?= .env
 LOAD_ENV = if [[ -f "$(ENV_FILE)" ]]; then set -a; source "$(ENV_FILE)"; set +a; fi;
+MIGRATION_DB_OVERRIDE = $(if $(strip $(MIGRATION_DB)),APP_DB_PATH="$(MIGRATION_DB)",)
 
 .PHONY: help generate migrate migrate-status lint build \
 	test-unit test-integration test-e2e test-security test-performance test-all \
@@ -31,18 +32,10 @@ generate: ## Run Go generation and sqlc when SQL inputs exist.
 	fi
 
 migrate: ## Apply all pending SQLite migrations (override MIGRATION_DB as needed).
-	@if find "$(MIGRATION_DIR)" -maxdepth 1 -type f -name '*.sql' -print -quit | grep -q .; then \
-		$(GO_COMMAND) tool goose -dir "$(MIGRATION_DIR)" sqlite3 "$(MIGRATION_DB)" up; \
-	else \
-		echo "migrate skipped: no migration SQL files yet"; \
-	fi
+	@$(LOAD_ENV) $(MIGRATION_DB_OVERRIDE) $(GO_COMMAND) run $(GO_FLAGS) ./cmd/admin migrate
 
 migrate-status: ## Show SQLite migration status (override MIGRATION_DB as needed).
-	@if find "$(MIGRATION_DIR)" -maxdepth 1 -type f -name '*.sql' -print -quit | grep -q .; then \
-		$(GO_COMMAND) tool goose -dir "$(MIGRATION_DIR)" sqlite3 "$(MIGRATION_DB)" status; \
-	else \
-		echo "migrate-status skipped: no migration SQL files yet"; \
-	fi
+	@$(LOAD_ENV) $(MIGRATION_DB_OVERRIDE) $(GO_COMMAND) run $(GO_FLAGS) ./cmd/admin migrate status
 
 lint: ## Run formatting checks, Go vet and strict frontend typecheck.
 	@unformatted="$$(find cmd internal tests -type f -name '*.go' -print0 | xargs -0 -r gofmt -l)"; \
