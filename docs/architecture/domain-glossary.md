@@ -202,7 +202,12 @@ Thông điệp email/thông báo và lịch sử delivery. Trạng thái chuẩn
 
 ### Audit Event
 
-Bản ghi append-only về actor, tenant, action, resource, request ID, timestamp và metadata đã redact. Audit Event không thay thế Application Event: audit phục vụ bảo mật/truy vết; application event phục vụ timeline nghiệp vụ.
+Bản ghi append-only về actor, tenant, action, resource, request ID, timestamp và
+metadata an toàn theo allowlist. Audit changes chỉ lưu canonical state
+transition hoặc tên field đã thay đổi; field nhạy cảm không bao giờ lưu raw
+value. Unknown/generic/nested metadata shape và payload vượt giới hạn bị từ
+chối. Audit Event không thay thế Application Event: audit phục vụ bảo mật/truy
+vết; application event phục vụ timeline nghiệp vụ.
 
 ## 6. API và dữ liệu dùng chung
 

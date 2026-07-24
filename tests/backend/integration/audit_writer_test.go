@@ -18,7 +18,7 @@ import (
 )
 
 // FR13-INT-001
-func TestAuditWriterAppendsCanonicalTenantActorResourceAndRedactedChanges(t *testing.T) {
+func TestAuditWriterAppendsCanonicalTenantActorResourceAndAllowlistedChanges(t *testing.T) {
 	runtime := openMigratedAuditRuntime(t)
 	now := time.Date(2026, time.July, 24, 8, 15, 30, 123_000_000, time.FixedZone("test", 9*60*60))
 	writer := newAuditWriter(
@@ -27,27 +27,32 @@ func TestAuditWriterAppendsCanonicalTenantActorResourceAndRedactedChanges(t *tes
 		fakeclock.New(now),
 	)
 	actor := newAuditStaffActor(t)
+	changesDocument := map[string]any{
+		"current_stage_key": map[string]any{
+			"before": "screening",
+			"after":  "interview",
+		},
+		"changed_fields": []string{
+			"candidate_email",
+			"magic_token",
+			"assessment_answers",
+		},
+	}
+	safeChanges, err := audit.ParseChanges(changesDocument)
+	if err != nil {
+		t.Fatalf("create safe audit changes: %v", err)
+	}
+	changesDocument["payload"] = "synthetic-token-added-after-validation"
+	changesDocument["current_stage_key"].(map[string]any)["after"] = "candidate@example.invalid"
 
-	err := runtime.InTransaction(context.Background(), func(dbtx platformdatabase.DBTX) error {
+	err = runtime.InTransaction(context.Background(), func(dbtx platformdatabase.DBTX) error {
 		return writer.Append(context.Background(), dbtx, audit.Event{
 			Actor:        actor,
 			Action:       "application.stage_changed",
 			ResourceType: "application",
 			ResourceID:   "application-001",
 			RequestID:    "audit-request-001",
-			Changes: map[string]any{
-				"current_stage_key": map[string]any{
-					"before": "screening",
-					"after":  "interview",
-				},
-				"candidate_email": "candidate@example.invalid",
-				"nested": map[string]any{
-					"magic_token": "synthetic-token",
-					"items": []any{
-						map[string]any{"assessment_answers": []string{"sensitive answer"}},
-					},
-				},
-			},
+			Changes:      safeChanges,
 		})
 	})
 	if err != nil {
@@ -113,6 +118,7 @@ func TestAuditWriterAppendsCanonicalTenantActorResourceAndRedactedChanges(t *tes
 		"candidate@example.invalid",
 		"synthetic-token",
 		"sensitive answer",
+		"synthetic-token-added-after-validation",
 	} {
 		if strings.Contains(changesJSON, sensitive) {
 			t.Fatalf("audit changes leaked %q: %s", sensitive, changesJSON)
@@ -122,16 +128,24 @@ func TestAuditWriterAppendsCanonicalTenantActorResourceAndRedactedChanges(t *tes
 	if err := json.Unmarshal([]byte(changesJSON), &changes); err != nil {
 		t.Fatalf("decode audit changes: %v", err)
 	}
-	if changes["candidate_email"] != audit.RedactedValue {
-		t.Fatalf("candidate_email = %v, want redacted", changes["candidate_email"])
-	}
 	stage, ok := changes["current_stage_key"].(map[string]any)
 	if !ok || stage["before"] != "screening" || stage["after"] != "interview" {
 		t.Fatalf("safe stage change was not preserved: %#v", changes["current_stage_key"])
 	}
-	nested, ok := changes["nested"].(map[string]any)
-	if !ok || nested["magic_token"] != audit.RedactedValue {
-		t.Fatalf("nested magic token was not redacted: %#v", changes["nested"])
+	changedFields, ok := changes["changed_fields"].([]any)
+	if !ok || len(changedFields) != 3 {
+		t.Fatalf("changed_fields = %#v, want three value-free markers", changes["changed_fields"])
+	}
+	for _, want := range []string{"candidate_email", "magic_token", "assessment_answers"} {
+		found := false
+		for _, field := range changedFields {
+			if field == want {
+				found = true
+			}
+		}
+		if !found {
+			t.Fatalf("changed_fields = %#v, missing %q", changedFields, want)
+		}
 	}
 }
 

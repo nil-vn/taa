@@ -1,2 +1,2 @@
-// Package audit owns immutable, redacted audit event recording.
+// Package audit owns immutable audit recording with allowlisted, value-bounded changes.
 package audit

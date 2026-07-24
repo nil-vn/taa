@@ -350,6 +350,21 @@ Acceptance:
 - canonical non-sensitive change vẫn được lưu;
 - commit/rollback và append-only tests tiếp tục pass với race detector.
 
+**Remediation status (2026-07-24): RESOLVED**
+
+- ADR-0008 thay `Changes map[string]any` bằng opaque `audit.Changes`; exact
+  allowlist chỉ nhận canonical state transition hoặc tên field đã thay đổi mà
+  không nhận value;
+- generic key, naming variant, nested list/map, non-canonical transition,
+  duplicate/non-JSON metadata và document vượt 4 KiB bị reject trước writer;
+  validation error không echo raw value;
+- `SEC-AUDIT-003` bao phủ raw email, token, CV, assessment answer, AI context,
+  raw search query và file binary dưới các bypass shape; `FR13-UNIT-002` và
+  `FR13-INT-001` xác nhận canonical transition/value-free marker vẫn persist;
+- commit/rollback, append-only, anonymous actor audit và migration regression
+  tiếp tục pass với race detector; security/architecture gates và
+  authoritative `make verify` pass.
+
 ### R-06 — Operational log redaction chưa bao phủ field bị cấm
 
 **Mức độ:** Cao về privacy foundation  

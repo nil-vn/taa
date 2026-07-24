@@ -45,10 +45,7 @@ func (writer *Writer) Append(ctx context.Context, dbtx database.DBTX, event Even
 		return err
 	}
 
-	changes, err := redactChanges(event.Changes)
-	if err != nil {
-		return err
-	}
+	changes := encodeChanges(event.Changes)
 	eventID, err := writer.ids.NewID()
 	if err != nil {
 		return fmt.Errorf("generate audit event ID: %w", err)
