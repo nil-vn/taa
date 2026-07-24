@@ -258,9 +258,10 @@ Milestone:
 
 ### Task
 
-- [ ] **WBS-02.01 — Configuration**
+- [x] **WBS-02.01 — Configuration**
   - Load/validate app mode, HTTP address, DB path, cookie keys, storage, SMTP, AI, limits và observability.
   - Fail fast nếu thiếu production secret hoặc cấu hình không an toàn.
+  - Completion (2026-07-24): thêm typed configuration trong `internal/platform/config` cho toàn bộ nhóm cấu hình yêu cầu, conditional validation cho filesystem/S3, SMTP và AI, giới hạn body/upload/timeout, log level/metrics, cùng production guards cho persistent path, cookie key mẫu, SMTP TLS và provider HTTPS. API/worker/admin đều load configuration trước lifecycle và exit non-zero bằng error đã redact khi không hợp lệ. `.env.example` và Compose env contract được đồng bộ. Test evidence: `NFR-CONFIG-001` đến `NFR-CONFIG-006` trong `tests/backend/unit/config_test.go`. Backend unit tests, valid entrypoint smoke, invalid-production exit check, `docker compose config --quiet`, architecture gate, build, integration tests và authoritative `make verify` đều pass; không đổi OpenAPI hoặc database vì task không thêm endpoint/schema.
 - [ ] **WBS-02.02 — Database runtime**
   - Mở SQLite với WAL, foreign keys, busy timeout và connection limits phù hợp single writer.
   - Cung cấp transaction runner, health check và graceful close.

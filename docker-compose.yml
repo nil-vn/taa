@@ -13,12 +13,16 @@ services:
       APP_STORAGE_DRIVER: ${APP_STORAGE_DRIVER:-filesystem}
       APP_STORAGE_PATH: /var/lib/recruitment-automation/files
       APP_COOKIE_HASH_KEY: ${APP_COOKIE_HASH_KEY:-local-development-only-cookie-hash-key-change-before-production}
-      APP_COOKIE_BLOCK_KEY: ${APP_COOKIE_BLOCK_KEY:-local-development-only-cookie-block-key-change-before-production}
+      APP_COOKIE_BLOCK_KEY: ${APP_COOKIE_BLOCK_KEY:-local-development-block-key-32!!}
       APP_SMTP_ENABLED: ${APP_SMTP_ENABLED:-false}
+      APP_SMTP_TLS: ${APP_SMTP_TLS:-true}
       APP_AI_ENABLED: ${APP_AI_ENABLED:-false}
       APP_LOG_LEVEL: ${APP_LOG_LEVEL:-debug}
       APP_METRICS_ENABLED: ${APP_METRICS_ENABLED:-true}
       APP_BODY_LIMIT_BYTES: ${APP_BODY_LIMIT_BYTES:-1048576}
+      APP_UPLOAD_LIMIT_BYTES: ${APP_UPLOAD_LIMIT_BYTES:-10485760}
+      APP_REQUEST_TIMEOUT: ${APP_REQUEST_TIMEOUT:-15s}
+      APP_SHUTDOWN_TIMEOUT: ${APP_SHUTDOWN_TIMEOUT:-10s}
     ports:
       - "${APP_PORT:-8080}:8080"
     read_only: true
