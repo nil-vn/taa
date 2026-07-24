@@ -7,6 +7,7 @@ package sqlcgen
 
 import (
 	"context"
+	"database/sql"
 )
 
 const insertAuditEvent = `-- name: InsertAuditEvent :exec
@@ -25,16 +26,16 @@ INSERT INTO audit_events (
 `
 
 type InsertAuditEventParams struct {
-	ID           string `json:"id"`
-	TenantID     string `json:"tenant_id"`
-	ActorType    string `json:"actor_type"`
-	ActorID      string `json:"actor_id"`
-	Action       string `json:"action"`
-	ResourceType string `json:"resource_type"`
-	ResourceID   string `json:"resource_id"`
-	RequestID    string `json:"request_id"`
-	ChangesJson  string `json:"changes_json"`
-	CreatedAt    string `json:"created_at"`
+	ID           string         `json:"id"`
+	TenantID     string         `json:"tenant_id"`
+	ActorType    string         `json:"actor_type"`
+	ActorID      sql.NullString `json:"actor_id"`
+	Action       string         `json:"action"`
+	ResourceType string         `json:"resource_type"`
+	ResourceID   string         `json:"resource_id"`
+	RequestID    string         `json:"request_id"`
+	ChangesJson  string         `json:"changes_json"`
+	CreatedAt    string         `json:"created_at"`
 }
 
 func (q *Queries) InsertAuditEvent(ctx context.Context, arg InsertAuditEventParams) error {

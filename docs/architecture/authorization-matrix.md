@@ -2,7 +2,7 @@
 
 **Status:** Accepted for MVP  
 **Model:** Deny by default, authorize in backend service/policy layer  
-**Last updated:** 2026-07-23
+**Last updated:** 2026-07-24
 
 ## 1. Actors và scope
 
@@ -25,6 +25,12 @@ Scope notation:
 - **Self:** chỉ hồ sơ/preference/session của chính user.
 - **Public:** dữ liệu đã publish.
 - **—:** deny.
+
+Candidate, system và anonymous scope là dữ liệu bất biến trong ActorContext,
+được tạo sau khi server đã xác minh token/job payload/public resource. Policy
+phải đối chiếu tenant và resource trước action: tenant/resource ngoài scope trả
+`404 resource_not_found`; resource đúng scope nhưng sai magic purpose, system
+operation hoặc public action trả `403 forbidden`.
 
 Mọi quyền bên dưới còn yêu cầu resource cùng `tenant_id`, membership `active`, resource chưa bị soft-delete và validation nghiệp vụ hợp lệ.
 

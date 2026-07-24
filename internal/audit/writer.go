@@ -2,11 +2,13 @@ package audit
 
 import (
 	"context"
+	"database/sql"
 	"errors"
 	"fmt"
 	"strings"
 	"time"
 
+	"recruitment-automation/internal/platform/auth"
 	"recruitment-automation/internal/platform/clock"
 	"recruitment-automation/internal/platform/database"
 	"recruitment-automation/internal/platform/database/sqlcgen"
@@ -60,7 +62,7 @@ func (writer *Writer) Append(ctx context.Context, dbtx database.DBTX, event Even
 		ID:           eventID,
 		TenantID:     event.Actor.TenantID(),
 		ActorType:    string(event.Actor.Type()),
-		ActorID:      event.Actor.ActorID(),
+		ActorID:      auditActorID(event.Actor),
 		Action:       event.Action,
 		ResourceType: event.ResourceType,
 		ResourceID:   event.ResourceID,
@@ -72,6 +74,13 @@ func (writer *Writer) Append(ctx context.Context, dbtx database.DBTX, event Even
 		return fmt.Errorf("append audit event: %w", err)
 	}
 	return nil
+}
+
+func auditActorID(actor auth.ActorContext) sql.NullString {
+	if actor.Type() == auth.ActorTypeAnonymous {
+		return sql.NullString{}
+	}
+	return sql.NullString{String: actor.ActorID(), Valid: true}
 }
 
 func validateEvent(event Event) error {

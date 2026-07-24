@@ -43,16 +43,37 @@ func TestActorContextUsesCanonicalTypesRolesAndImmutableAssignmentScope(t *testi
 		t.Fatalf("deduplicated capabilities = %v", got)
 	}
 
-	candidate, err := auth.NewCandidateContext("candidate-001", "tenant-001")
+	candidate, err := newCandidateActor(
+		"candidate-001",
+		"tenant-001",
+		auth.MagicPurposeApplicationAccess,
+		auth.ScopedResourceApplication,
+		"application-001",
+	)
 	if err != nil {
 		t.Fatalf("create candidate actor: %v", err)
 	}
-	system, err := auth.NewSystemContext("worker-001", "tenant-001")
+	system, err := newSystemActor(
+		"worker-001",
+		"tenant-001",
+		auth.SystemOperationFileScan,
+		auth.ScopedResourceFileAsset,
+		"file-001",
+	)
 	if err != nil {
 		t.Fatalf("create system actor: %v", err)
 	}
+	publicScope, err := auth.NewPublicScope(auth.PublicActionViewJob, "job-001")
+	if err != nil {
+		t.Fatalf("create public scope: %v", err)
+	}
+	anonymous, err := auth.NewAnonymousContext("tenant-001", publicScope)
+	if err != nil {
+		t.Fatalf("create anonymous actor: %v", err)
+	}
 	if candidate.Type() != auth.ActorTypeCandidate || candidate.Role() != "" ||
-		system.Type() != auth.ActorTypeSystem || system.Role() != "" {
+		system.Type() != auth.ActorTypeSystem || system.Role() != "" ||
+		anonymous.Type() != auth.ActorTypeAnonymous || anonymous.ActorID() != "" {
 		t.Fatalf("non-staff actors must not have membership roles")
 	}
 
@@ -70,7 +91,13 @@ func TestSEC_AUTHZ_001_PolicyDeniesByDefaultAndOnlyAllowsExplicitActorTypesAndRo
 	if err != nil {
 		t.Fatalf("create staff actor: %v", err)
 	}
-	candidate, err := auth.NewCandidateContext("candidate-001", "tenant-001")
+	candidate, err := newCandidateActor(
+		"candidate-001",
+		"tenant-001",
+		auth.MagicPurposeApplicationAccess,
+		auth.ScopedResourceApplication,
+		"application-001",
+	)
 	if err != nil {
 		t.Fatalf("create candidate actor: %v", err)
 	}
@@ -183,7 +210,13 @@ func TestActorContextRequiresValidatedResolvedActor(t *testing.T) {
 		assertApplicationErrorCode(t, err, apperror.CodeAuthenticationRequired)
 	}
 
-	actor, err := auth.NewSystemContext("worker-001", "tenant-001")
+	actor, err := newSystemActor(
+		"worker-001",
+		"tenant-001",
+		auth.SystemOperationFileScan,
+		auth.ScopedResourceFileAsset,
+		"file-001",
+	)
 	if err != nil {
 		t.Fatalf("create system actor: %v", err)
 	}
@@ -204,6 +237,163 @@ func TestActorContextRequiresValidatedResolvedActor(t *testing.T) {
 	} else {
 		assertApplicationErrorCode(t, err, apperror.CodeAuthenticationRequired)
 	}
+}
+
+// SEC-AUTHZ-003
+func TestSEC_AUTHZ_003_CandidateScopeDeniesWrongTenantResourceAndPurpose(t *testing.T) {
+	actor, err := newCandidateActor(
+		"candidate-001",
+		"tenant-001",
+		auth.MagicPurposeAssessmentAccess,
+		auth.ScopedResourceAssessmentInvitation,
+		"invitation-001",
+	)
+	if err != nil {
+		t.Fatalf("create candidate actor: %v", err)
+	}
+
+	if err := auth.RequireCandidateScope(
+		actor,
+		"tenant-001",
+		auth.MagicPurposeAssessmentAccess,
+		auth.ScopedResourceAssessmentInvitation,
+		"invitation-001",
+	); err != nil {
+		t.Fatalf("matching candidate scope rejected: %v", err)
+	}
+	assertApplicationErrorCode(t, auth.RequireCandidateScope(
+		actor,
+		"tenant-other",
+		auth.MagicPurposeAssessmentAccess,
+		auth.ScopedResourceAssessmentInvitation,
+		"invitation-001",
+	), apperror.CodeResourceNotFound)
+	assertApplicationErrorCode(t, auth.RequireCandidateScope(
+		actor,
+		"tenant-001",
+		auth.MagicPurposeAssessmentAccess,
+		auth.ScopedResourceAssessmentInvitation,
+		"invitation-other",
+	), apperror.CodeResourceNotFound)
+	assertApplicationErrorCode(t, auth.RequireCandidateScope(
+		actor,
+		"tenant-001",
+		auth.MagicPurposeApplicationAccess,
+		auth.ScopedResourceAssessmentInvitation,
+		"invitation-001",
+	), apperror.CodeForbidden)
+}
+
+// SEC-AUTHZ-004
+func TestSEC_AUTHZ_004_SystemScopeDeniesWrongTenantResourceAndOperation(t *testing.T) {
+	actor, err := newSystemActor(
+		"worker-001",
+		"tenant-001",
+		auth.SystemOperationFileScan,
+		auth.ScopedResourceFileAsset,
+		"file-001",
+	)
+	if err != nil {
+		t.Fatalf("create system actor: %v", err)
+	}
+
+	if err := auth.RequireSystemScope(
+		actor,
+		"tenant-001",
+		auth.SystemOperationFileScan,
+		auth.ScopedResourceFileAsset,
+		"file-001",
+	); err != nil {
+		t.Fatalf("matching system scope rejected: %v", err)
+	}
+	assertApplicationErrorCode(t, auth.RequireSystemScope(
+		actor,
+		"tenant-other",
+		auth.SystemOperationFileScan,
+		auth.ScopedResourceFileAsset,
+		"file-001",
+	), apperror.CodeResourceNotFound)
+	assertApplicationErrorCode(t, auth.RequireSystemScope(
+		actor,
+		"tenant-001",
+		auth.SystemOperationFileScan,
+		auth.ScopedResourceFileAsset,
+		"file-other",
+	), apperror.CodeResourceNotFound)
+	assertApplicationErrorCode(t, auth.RequireSystemScope(
+		actor,
+		"tenant-001",
+		auth.SystemOperationAIProcessing,
+		auth.ScopedResourceFileAsset,
+		"file-001",
+	), apperror.CodeForbidden)
+}
+
+// SEC-PUBLIC-001
+func TestSEC_PUBLIC_001_PublicScopeDeniesWrongTenantResourceAndAction(t *testing.T) {
+	scope, err := auth.NewPublicScope(auth.PublicActionViewJob, "job-001")
+	if err != nil {
+		t.Fatalf("create public scope: %v", err)
+	}
+	actor, err := auth.NewAnonymousContext("tenant-001", scope)
+	if err != nil {
+		t.Fatalf("create anonymous actor: %v", err)
+	}
+
+	if err := auth.RequirePublicScope(
+		actor,
+		"tenant-001",
+		auth.PublicActionViewJob,
+		"job-001",
+	); err != nil {
+		t.Fatalf("matching public scope rejected: %v", err)
+	}
+	assertApplicationErrorCode(t, auth.RequirePublicScope(
+		actor,
+		"tenant-other",
+		auth.PublicActionViewJob,
+		"job-001",
+	), apperror.CodeResourceNotFound)
+	assertApplicationErrorCode(t, auth.RequirePublicScope(
+		actor,
+		"tenant-001",
+		auth.PublicActionViewJob,
+		"job-other",
+	), apperror.CodeResourceNotFound)
+	assertApplicationErrorCode(t, auth.RequirePublicScope(
+		actor,
+		"tenant-001",
+		auth.PublicActionCreateApplication,
+		"job-001",
+	), apperror.CodeForbidden)
+}
+
+func newCandidateActor(
+	candidateID string,
+	tenantID string,
+	purpose auth.MagicLinkPurpose,
+	resourceType auth.ScopedResourceType,
+	resourceID string,
+) (auth.ActorContext, error) {
+	scope, err := auth.NewCandidateScope(purpose, resourceType, resourceID)
+	if err != nil {
+		return auth.ActorContext{}, err
+	}
+	return auth.NewCandidateContext(candidateID, tenantID, scope)
+}
+
+func newSystemActor(
+	systemID string,
+	tenantID string,
+	operation auth.SystemOperation,
+	resourceType auth.ScopedResourceType,
+	resourceID string,
+) (auth.ActorContext, error) {
+	scope, err := auth.NewSystemScope(operation, resourceType, resourceID)
+	if err != nil {
+		return auth.ActorContext{}, err
+	}
+	return auth.NewSystemContext(systemID, tenantID, scope)
 }
 
 func assertApplicationErrorCode(t *testing.T, err error, want apperror.Code) {

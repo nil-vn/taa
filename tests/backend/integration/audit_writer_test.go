@@ -2,6 +2,7 @@ package integration_test
 
 import (
 	"context"
+	"database/sql"
 	"encoding/json"
 	"errors"
 	"strings"
@@ -261,6 +262,75 @@ func TestAuditWriterRejectsInvalidEventsBeforeInsert(t *testing.T) {
 		t.Fatalf("invalid actor error = %v", err)
 	}
 	assertTableCount(t, runtime, "audit_events", 0)
+}
+
+// SEC-AUDIT-002
+func TestSEC_AUDIT_002_AnonymousAuditUsesNullIdentityAndSchemaRejectsInvalidPairings(t *testing.T) {
+	runtime := openMigratedAuditRuntime(t)
+	writer := newAuditWriter(
+		t,
+		fakeid.New("00000000-0000-4000-8000-000000000707"),
+		fakeclock.New(time.Date(2026, time.July, 24, 0, 0, 0, 0, time.UTC)),
+	)
+	scope, err := auth.NewPublicScope(auth.PublicActionCreateApplication, "job-001")
+	if err != nil {
+		t.Fatalf("create public scope: %v", err)
+	}
+	actor, err := auth.NewAnonymousContext("tenant-001", scope)
+	if err != nil {
+		t.Fatalf("create anonymous actor: %v", err)
+	}
+
+	err = runtime.InTransaction(context.Background(), func(dbtx platformdatabase.DBTX) error {
+		return writer.Append(context.Background(), dbtx, audit.Event{
+			Actor:        actor,
+			Action:       "public_application.created",
+			ResourceType: "job",
+			ResourceID:   "job-001",
+			RequestID:    "audit-anonymous-request",
+		})
+	})
+	if err != nil {
+		t.Fatalf("append anonymous audit event: %v", err)
+	}
+
+	var (
+		actorType string
+		actorID   sql.NullString
+	)
+	if err := runtime.SQLDB().QueryRowContext(
+		context.Background(),
+		`SELECT actor_type, actor_id FROM audit_events`,
+	).Scan(&actorType, &actorID); err != nil {
+		t.Fatalf("query anonymous audit actor: %v", err)
+	}
+	if actorType != string(auth.ActorTypeAnonymous) || actorID.Valid {
+		t.Fatalf("anonymous audit actor = %q/%+v, want anonymous/NULL", actorType, actorID)
+	}
+
+	for name, values := range map[string][]any{
+		"anonymous with identity": {
+			"00000000-0000-4000-8000-000000000708", "anonymous", "spoofed-id",
+		},
+		"identified actor without identity": {
+			"00000000-0000-4000-8000-000000000709", "system", nil,
+		},
+	} {
+		t.Run(name, func(t *testing.T) {
+			_, err := runtime.SQLDB().ExecContext(
+				context.Background(),
+				`INSERT INTO audit_events (
+					id, tenant_id, actor_type, actor_id, action, resource_type,
+					resource_id, request_id, changes_json, created_at
+				) VALUES (?, 'tenant-001', ?, ?, 'invalid', 'job', 'job-001',
+					'invalid-request', '{}', '2026-07-24T00:00:00Z')`,
+				values...,
+			)
+			if err == nil {
+				t.Fatal("invalid audit actor pairing unexpectedly inserted")
+			}
+		})
+	}
 }
 
 func openMigratedAuditRuntime(t *testing.T) *platformdatabase.Runtime {

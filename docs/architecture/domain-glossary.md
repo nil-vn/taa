@@ -2,7 +2,7 @@
 
 **Status:** Accepted for MVP  
 **Source of truth:** `spec.md`  
-**Last updated:** 2026-07-23
+**Last updated:** 2026-07-24
 
 Tài liệu này định nghĩa thuật ngữ và enum chuẩn dùng thống nhất trong database, Go, OpenAPI, frontend và test. Tên kỹ thuật dùng `snake_case`; UI có thể dịch nhãn nhưng không thay đổi giá trị enum.
 
@@ -17,6 +17,7 @@ Tài liệu này định nghĩa thuật ngữ và enum chuẩn dùng thống nh�
 | Assignment | Phạm vi một membership được phân công vào client, job hoặc interview | Quyền toàn tenant |
 | Candidate | Hồ sơ một cá nhân trong talent pool của tenant | Tài khoản staff hoặc một lần ứng tuyển |
 | Actor | Chủ thể thực hiện request/action: staff, candidate, system hoặc anonymous | Chỉ User |
+| Authorization Scope | Phạm vi bất biến được server resolve và gắn trong ActorContext; candidate dùng magic purpose/resource, system dùng operation/resource, anonymous dùng public action/resource | Dữ liệu `tenant_id`, action hoặc resource do client tự khai |
 | Owner | Membership sở hữu tenant; mỗi tenant luôn có đúng một Owner đang hoạt động | Admin thông thường |
 
 ### Role enum
@@ -30,6 +31,25 @@ Tài liệu này định nghĩa thuật ngữ và enum chuẩn dùng thống nh�
 | `interviewer` | Xem phạm vi tối thiểu và nộp scorecard cho interview được phân công |
 
 Candidate không phải membership role. Candidate được authorize bằng magic link gắn với resource và purpose.
+
+### Non-staff authorization scope
+
+`ActorContext` luôn chứa scope bất biến phù hợp trust model; không được tạo
+candidate, system hoặc anonymous actor chỉ với tenant:
+
+| Actor | Action/purpose enum | Resource binding |
+|---|---|---|
+| Candidate | `assessment_access`, `application_access`, `interview_response` | Resource mà magic token đã xác minh; policy domain áp dụng các tổ hợp được phép trong authorization matrix |
+| System | `email_delivery`, `ai_processing`, `file_scan`, `retention_cleanup` | Resource và tenant lấy từ job payload đã xác minh |
+| Anonymous | `view_public_job`, `create_public_application`, `upload_public_application_file` | Job `published` đã được resolve server-side |
+
+Scoped resource type dùng các giá trị chuẩn:
+`tenant`, `job`, `candidate`, `application`, `assessment_invitation`,
+`interview`, `notification`, `ai_artifact`, `file_asset`.
+
+Candidate/system có actor ID đã xác minh. Anonymous không có identity; audit lưu
+`actor_type=anonymous` và `actor_id=NULL`, không tạo ID giả hoặc tin identifier
+từ client.
 
 ### Membership status
 
@@ -194,7 +214,7 @@ Bản ghi append-only về actor, tenant, action, resource, request ID, timestam
 | Conflict | HTTP `409` với code `version_conflict` khi optimistic lock thất bại |
 | Soft delete | Resource có `deleted_at`, bị loại khỏi query mặc định |
 | Current tenant | Tenant được resolve từ authenticated session và membership active |
-| Magic link purpose | Scope cụ thể như `assessment_access`, `application_access`, `interview_response`; không dùng chéo purpose |
+| Magic link purpose | Scope cụ thể `assessment_access`, `application_access`, `interview_response`; phải khớp resource binding và rule của authorization matrix, không dùng chéo purpose |
 
 ## 7. Thuật ngữ bị cấm hoặc cần tránh
 

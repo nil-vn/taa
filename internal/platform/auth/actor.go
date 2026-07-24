@@ -13,7 +13,168 @@ const (
 	ActorTypeStaff     ActorType = "staff"
 	ActorTypeCandidate ActorType = "candidate"
 	ActorTypeSystem    ActorType = "system"
+	ActorTypeAnonymous ActorType = "anonymous"
 )
+
+// ScopedResourceType identifies the resource bound into a non-staff actor scope.
+type ScopedResourceType string
+
+const (
+	ScopedResourceTenant               ScopedResourceType = "tenant"
+	ScopedResourceJob                  ScopedResourceType = "job"
+	ScopedResourceCandidate            ScopedResourceType = "candidate"
+	ScopedResourceApplication          ScopedResourceType = "application"
+	ScopedResourceAssessmentInvitation ScopedResourceType = "assessment_invitation"
+	ScopedResourceInterview            ScopedResourceType = "interview"
+	ScopedResourceNotification         ScopedResourceType = "notification"
+	ScopedResourceAIArtifact           ScopedResourceType = "ai_artifact"
+	ScopedResourceFileAsset            ScopedResourceType = "file_asset"
+)
+
+// MagicLinkPurpose is the canonical purpose bound to a candidate magic token.
+type MagicLinkPurpose string
+
+const (
+	MagicPurposeAssessmentAccess  MagicLinkPurpose = "assessment_access"
+	MagicPurposeApplicationAccess MagicLinkPurpose = "application_access"
+	MagicPurposeInterviewResponse MagicLinkPurpose = "interview_response"
+)
+
+// SystemOperation is the operation authorized by a verified worker job.
+type SystemOperation string
+
+const (
+	SystemOperationEmailDelivery    SystemOperation = "email_delivery"
+	SystemOperationAIProcessing     SystemOperation = "ai_processing"
+	SystemOperationFileScan         SystemOperation = "file_scan"
+	SystemOperationRetentionCleanup SystemOperation = "retention_cleanup"
+)
+
+// PublicAction is the action authorized for a resolved published job.
+type PublicAction string
+
+const (
+	PublicActionViewJob               PublicAction = "view_public_job"
+	PublicActionCreateApplication     PublicAction = "create_public_application"
+	PublicActionUploadApplicationFile PublicAction = "upload_public_application_file"
+)
+
+type resourceScope struct {
+	resourceType ScopedResourceType
+	resourceID   string
+}
+
+// CandidateScope is the immutable purpose/resource binding resolved from a magic token.
+type CandidateScope struct {
+	resource resourceScope
+	purpose  MagicLinkPurpose
+}
+
+// NewCandidateScope validates the canonical magic-purpose/resource binding.
+func NewCandidateScope(
+	purpose MagicLinkPurpose,
+	resourceType ScopedResourceType,
+	resourceID string,
+) (CandidateScope, error) {
+	if !validMagicPurpose(purpose) {
+		return CandidateScope{}, fmt.Errorf("invalid candidate scope purpose %q", purpose)
+	}
+	resource, err := newResourceScope(resourceType, resourceID)
+	if err != nil {
+		return CandidateScope{}, err
+	}
+	return CandidateScope{resource: resource, purpose: purpose}, nil
+}
+
+func (scope CandidateScope) Purpose() MagicLinkPurpose {
+	return scope.purpose
+}
+
+func (scope CandidateScope) ResourceType() ScopedResourceType {
+	return scope.resource.resourceType
+}
+
+func (scope CandidateScope) ResourceID() string {
+	return scope.resource.resourceID
+}
+
+func (scope CandidateScope) valid() bool {
+	return scope.resource.valid() && validMagicPurpose(scope.purpose)
+}
+
+// SystemScope is the immutable operation/resource binding from a verified job.
+type SystemScope struct {
+	resource  resourceScope
+	operation SystemOperation
+}
+
+// NewSystemScope validates a worker operation and its resource binding.
+func NewSystemScope(
+	operation SystemOperation,
+	resourceType ScopedResourceType,
+	resourceID string,
+) (SystemScope, error) {
+	if !validSystemOperation(operation) {
+		return SystemScope{}, fmt.Errorf("invalid system operation %q", operation)
+	}
+	resource, err := newResourceScope(resourceType, resourceID)
+	if err != nil {
+		return SystemScope{}, err
+	}
+	return SystemScope{resource: resource, operation: operation}, nil
+}
+
+func (scope SystemScope) Operation() SystemOperation {
+	return scope.operation
+}
+
+func (scope SystemScope) ResourceType() ScopedResourceType {
+	return scope.resource.resourceType
+}
+
+func (scope SystemScope) ResourceID() string {
+	return scope.resource.resourceID
+}
+
+func (scope SystemScope) valid() bool {
+	return scope.resource.valid() && validSystemOperation(scope.operation)
+}
+
+// PublicScope is the immutable action/job binding for an anonymous public flow.
+type PublicScope struct {
+	resource resourceScope
+	action   PublicAction
+}
+
+// NewPublicScope validates an anonymous action bound to a published job.
+func NewPublicScope(action PublicAction, jobID string) (PublicScope, error) {
+	if !validPublicAction(action) {
+		return PublicScope{}, fmt.Errorf("invalid public action %q", action)
+	}
+	resource, err := newResourceScope(ScopedResourceJob, jobID)
+	if err != nil {
+		return PublicScope{}, err
+	}
+	return PublicScope{resource: resource, action: action}, nil
+}
+
+func (scope PublicScope) Action() PublicAction {
+	return scope.action
+}
+
+func (scope PublicScope) ResourceType() ScopedResourceType {
+	return scope.resource.resourceType
+}
+
+func (scope PublicScope) ResourceID() string {
+	return scope.resource.resourceID
+}
+
+func (scope PublicScope) valid() bool {
+	return scope.resource.valid() &&
+		scope.resource.resourceType == ScopedResourceJob &&
+		validPublicAction(scope.action)
+}
 
 // Role is the canonical staff membership role within a tenant.
 type Role string
@@ -95,17 +256,16 @@ func (assignment Assignment) HasCapability(capability Capability) bool {
 	return capability != "" && slices.Contains(assignment.capabilities, capability)
 }
 
-// ActorContext is the server-resolved identity and tenant scope for an action.
-//
-// Candidate is intentionally not represented as a membership role. Candidate
-// token purpose/resource scope is resolved by the candidate domain in a later
-// work package.
+// ActorContext is the immutable server-resolved identity and authorization scope.
 type ActorContext struct {
-	actorType   ActorType
-	actorID     string
-	tenantID    string
-	role        Role
-	assignments []Assignment
+	actorType      ActorType
+	actorID        string
+	tenantID       string
+	role           Role
+	assignments    []Assignment
+	candidateScope CandidateScope
+	systemScope    SystemScope
+	publicScope    PublicScope
 }
 
 // NewStaffContext creates an actor from an active staff membership.
@@ -137,14 +297,39 @@ func NewStaffContext(
 	}, nil
 }
 
-// NewCandidateContext creates a candidate actor scoped to the token-resolved tenant.
-func NewCandidateContext(candidateID string, tenantID string) (ActorContext, error) {
-	return newNonStaffContext(ActorTypeCandidate, candidateID, tenantID)
+// NewCandidateContext creates a candidate actor from a verified magic-token scope.
+func NewCandidateContext(
+	candidateID string,
+	tenantID string,
+	scope CandidateScope,
+) (ActorContext, error) {
+	if !scope.valid() {
+		return ActorContext{}, errors.New("candidate authorization scope is required")
+	}
+	return newNonStaffContext(ActorTypeCandidate, candidateID, tenantID, scope, SystemScope{})
 }
 
-// NewSystemContext creates a system actor scoped to a verified job tenant.
-func NewSystemContext(systemID string, tenantID string) (ActorContext, error) {
-	return newNonStaffContext(ActorTypeSystem, systemID, tenantID)
+// NewSystemContext creates a system actor scoped to a verified worker job.
+func NewSystemContext(systemID string, tenantID string, scope SystemScope) (ActorContext, error) {
+	if !scope.valid() {
+		return ActorContext{}, errors.New("system authorization scope is required")
+	}
+	return newNonStaffContext(ActorTypeSystem, systemID, tenantID, CandidateScope{}, scope)
+}
+
+// NewAnonymousContext creates an anonymous actor scoped to one public job action.
+func NewAnonymousContext(tenantID string, scope PublicScope) (ActorContext, error) {
+	if tenantID == "" {
+		return ActorContext{}, errors.New("anonymous tenant ID is required")
+	}
+	if !scope.valid() {
+		return ActorContext{}, errors.New("public authorization scope is required")
+	}
+	return ActorContext{
+		actorType:   ActorTypeAnonymous,
+		tenantID:    tenantID,
+		publicScope: scope,
+	}, nil
 }
 
 func (actor ActorContext) Type() ActorType {
@@ -169,18 +354,62 @@ func (actor ActorContext) Assignments() []Assignment {
 	return cloneAssignments(actor.assignments)
 }
 
+func (actor ActorContext) CandidateScope() (CandidateScope, bool) {
+	return actor.candidateScope, actor.actorType == ActorTypeCandidate && actor.candidateScope.valid()
+}
+
+func (actor ActorContext) SystemScope() (SystemScope, bool) {
+	return actor.systemScope, actor.actorType == ActorTypeSystem && actor.systemScope.valid()
+}
+
+func (actor ActorContext) PublicScope() (PublicScope, bool) {
+	return actor.publicScope, actor.actorType == ActorTypeAnonymous && actor.publicScope.valid()
+}
+
 // Valid reports whether the context was created with the required actor and tenant scope.
 func (actor ActorContext) Valid() bool {
-	if !validActorType(actor.actorType) || actor.actorID == "" || actor.tenantID == "" {
+	if !validActorType(actor.actorType) || actor.tenantID == "" {
 		return false
 	}
 	if actor.actorType == ActorTypeStaff {
-		return validRole(actor.role) && validateAssignments(actor.assignments) == nil
+		return actor.actorID != "" &&
+			validRole(actor.role) &&
+			validateAssignments(actor.assignments) == nil &&
+			!actor.candidateScope.valid() &&
+			!actor.systemScope.valid() &&
+			!actor.publicScope.valid()
 	}
-	return actor.role == "" && len(actor.assignments) == 0
+	if actor.role != "" || len(actor.assignments) != 0 {
+		return false
+	}
+	switch actor.actorType {
+	case ActorTypeCandidate:
+		return actor.actorID != "" &&
+			actor.candidateScope.valid() &&
+			!actor.systemScope.valid() &&
+			!actor.publicScope.valid()
+	case ActorTypeSystem:
+		return actor.actorID != "" &&
+			actor.systemScope.valid() &&
+			!actor.candidateScope.valid() &&
+			!actor.publicScope.valid()
+	case ActorTypeAnonymous:
+		return actor.actorID == "" &&
+			actor.publicScope.valid() &&
+			!actor.candidateScope.valid() &&
+			!actor.systemScope.valid()
+	default:
+		return false
+	}
 }
 
-func newNonStaffContext(actorType ActorType, actorID string, tenantID string) (ActorContext, error) {
+func newNonStaffContext(
+	actorType ActorType,
+	actorID string,
+	tenantID string,
+	candidateScope CandidateScope,
+	systemScope SystemScope,
+) (ActorContext, error) {
 	if actorID == "" {
 		return ActorContext{}, fmt.Errorf("%s actor ID is required", actorType)
 	}
@@ -188,10 +417,29 @@ func newNonStaffContext(actorType ActorType, actorID string, tenantID string) (A
 		return ActorContext{}, fmt.Errorf("%s tenant ID is required", actorType)
 	}
 	return ActorContext{
-		actorType: actorType,
-		actorID:   actorID,
-		tenantID:  tenantID,
+		actorType:      actorType,
+		actorID:        actorID,
+		tenantID:       tenantID,
+		candidateScope: candidateScope,
+		systemScope:    systemScope,
 	}, nil
+}
+
+func newResourceScope(
+	resourceType ScopedResourceType,
+	resourceID string,
+) (resourceScope, error) {
+	if !validScopedResourceType(resourceType) {
+		return resourceScope{}, fmt.Errorf("invalid scoped resource type %q", resourceType)
+	}
+	if resourceID == "" {
+		return resourceScope{}, errors.New("scoped resource ID is required")
+	}
+	return resourceScope{resourceType: resourceType, resourceID: resourceID}, nil
+}
+
+func (scope resourceScope) valid() bool {
+	return validScopedResourceType(scope.resourceType) && scope.resourceID != ""
 }
 
 func validateAssignments(assignments []Assignment) error {
@@ -223,7 +471,8 @@ func cloneAssignments(assignments []Assignment) []Assignment {
 func validActorType(actorType ActorType) bool {
 	return actorType == ActorTypeStaff ||
 		actorType == ActorTypeCandidate ||
-		actorType == ActorTypeSystem
+		actorType == ActorTypeSystem ||
+		actorType == ActorTypeAnonymous
 }
 
 func validRole(role Role) bool {
@@ -238,4 +487,57 @@ func validAssignmentTargetType(targetType AssignmentTargetType) bool {
 	return targetType == AssignmentTargetClient ||
 		targetType == AssignmentTargetJob ||
 		targetType == AssignmentTargetInterview
+}
+
+func validScopedResourceType(resourceType ScopedResourceType) bool {
+	switch resourceType {
+	case ScopedResourceTenant,
+		ScopedResourceJob,
+		ScopedResourceCandidate,
+		ScopedResourceApplication,
+		ScopedResourceAssessmentInvitation,
+		ScopedResourceInterview,
+		ScopedResourceNotification,
+		ScopedResourceAIArtifact,
+		ScopedResourceFileAsset:
+		return true
+	default:
+		return false
+	}
+}
+
+func validMagicPurpose(purpose MagicLinkPurpose) bool {
+	switch purpose {
+	case MagicPurposeAssessmentAccess:
+		return true
+	case MagicPurposeApplicationAccess:
+		return true
+	case MagicPurposeInterviewResponse:
+		return true
+	default:
+		return false
+	}
+}
+
+func validSystemOperation(operation SystemOperation) bool {
+	switch operation {
+	case SystemOperationEmailDelivery,
+		SystemOperationAIProcessing,
+		SystemOperationFileScan,
+		SystemOperationRetentionCleanup:
+		return true
+	default:
+		return false
+	}
+}
+
+func validPublicAction(action PublicAction) bool {
+	switch action {
+	case PublicActionViewJob,
+		PublicActionCreateApplication,
+		PublicActionUploadApplicationFile:
+		return true
+	default:
+		return false
+	}
 }

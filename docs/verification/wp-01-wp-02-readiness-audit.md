@@ -300,6 +300,21 @@ Acceptance:
 - out-of-scope tenant/resource vẫn trả `404`, in-scope thiếu action trả `403`;
 - tests có candidate/system/public negative matrix dưới relevant security suite.
 
+**Remediation status (2026-07-24): RESOLVED**
+
+- ADR-0007 khóa scope bất biến bắt buộc trong ActorContext: candidate theo
+  purpose/resource, system theo operation/resource và anonymous theo public
+  action/published job; constructor không còn tạo được non-staff actor thiếu
+  scope;
+- policy kiểm tenant/resource trước action, giữ đúng `404` ngoài scope và `403`
+  khi resource trong scope nhưng purpose/operation/action không được cấp;
+- forward migration `00003` giữ dữ liệu audit hiện hữu, thêm actor
+  `anonymous` với `actor_id=NULL` và tiếp tục bắt buộc ID cho actor có danh
+  tính; append-only trigger được phục hồi;
+- `SEC-AUTHZ-003`, `SEC-AUTHZ-004`, `SEC-PUBLIC-001`, `SEC-AUDIT-002` và
+  `NFR-MIGRATION-007` bao phủ negative matrix, audit constraint và upgrade.
+  Security/race suites, architecture gate và authoritative `make verify` pass.
+
 ### R-05 — Audit metadata redaction có thể bị bypass
 
 **Mức độ:** Cao  

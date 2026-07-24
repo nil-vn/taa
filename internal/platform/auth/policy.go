@@ -76,6 +76,81 @@ func RequireCapability(
 	return nil
 }
 
+// RequireCandidateScope enforces tenant/resource before magic-link purpose.
+func RequireCandidateScope(
+	actor ActorContext,
+	resourceTenantID string,
+	purpose MagicLinkPurpose,
+	resourceType ScopedResourceType,
+	resourceID string,
+) error {
+	if err := RequireTenant(actor, resourceTenantID); err != nil {
+		return err
+	}
+	if actor.Type() != ActorTypeCandidate {
+		return Deny()
+	}
+	scope, ok := actor.CandidateScope()
+	if !ok ||
+		scope.ResourceType() != resourceType ||
+		scope.ResourceID() != resourceID {
+		return apperror.New(apperror.CodeResourceNotFound)
+	}
+	if scope.Purpose() != purpose {
+		return Deny()
+	}
+	return nil
+}
+
+// RequireSystemScope enforces tenant/resource before verified job operation.
+func RequireSystemScope(
+	actor ActorContext,
+	resourceTenantID string,
+	operation SystemOperation,
+	resourceType ScopedResourceType,
+	resourceID string,
+) error {
+	if err := RequireTenant(actor, resourceTenantID); err != nil {
+		return err
+	}
+	if actor.Type() != ActorTypeSystem {
+		return Deny()
+	}
+	scope, ok := actor.SystemScope()
+	if !ok ||
+		scope.ResourceType() != resourceType ||
+		scope.ResourceID() != resourceID {
+		return apperror.New(apperror.CodeResourceNotFound)
+	}
+	if scope.Operation() != operation {
+		return Deny()
+	}
+	return nil
+}
+
+// RequirePublicScope enforces tenant/job scope before the anonymous action.
+func RequirePublicScope(
+	actor ActorContext,
+	resourceTenantID string,
+	action PublicAction,
+	jobID string,
+) error {
+	if err := RequireTenant(actor, resourceTenantID); err != nil {
+		return err
+	}
+	if actor.Type() != ActorTypeAnonymous {
+		return Deny()
+	}
+	scope, ok := actor.PublicScope()
+	if !ok || scope.ResourceID() != jobID {
+		return apperror.New(apperror.CodeResourceNotFound)
+	}
+	if scope.Action() != action {
+		return Deny()
+	}
+	return nil
+}
+
 func findAssignment(
 	actor ActorContext,
 	targetType AssignmentTargetType,
