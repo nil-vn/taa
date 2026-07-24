@@ -18,6 +18,7 @@ import (
 	"recruitment-automation/internal/platform/apperror"
 	"recruitment-automation/internal/platform/httpx"
 	"recruitment-automation/internal/platform/idgen"
+	"recruitment-automation/internal/platform/observability"
 	"recruitment-automation/tests/helpers/fakeid"
 )
 
@@ -90,6 +91,89 @@ func TestHTTPMiddlewareRecoversAndLogsWithoutLeakingPanicOrQuery(t *testing.T) {
 	if !strings.Contains(logs.String(), `"status":500`) ||
 		!strings.Contains(logs.String(), `"request_id":"panic-request-123"`) {
 		t.Fatalf("structured access log missing status/request ID: %s", logs.String())
+	}
+}
+
+// NFR-HTTP-008
+func TestHTTPMiddlewareDiscardsWrittenSuccessResponseBeforeRecoveringPanic(t *testing.T) {
+	var logs bytes.Buffer
+	metrics := observability.NewRegistry(true)
+	router := newHTTPTestRouter(t, httpx.Options{
+		Logger:  slog.New(slog.NewJSONHandler(&logs, nil)),
+		Metrics: metrics,
+	})
+	router.Get("/write-then-panic", func(response http.ResponseWriter, _ *http.Request) {
+		response.Header().Set("X-Partial-Response", "sensitive-handler-header")
+		response.Header().Set("Content-Type", "text/plain")
+		response.WriteHeader(http.StatusOK)
+		_, _ = response.Write([]byte("partial-sensitive-body"))
+		panic("SELECT secret@example.invalid password=synthetic-secret")
+	})
+
+	request := httptest.NewRequest(
+		http.MethodGet,
+		"/write-then-panic?token=synthetic-token",
+		nil,
+	)
+	request.Header.Set("X-Request-ID", "partial-panic-request-123")
+	response := newHeaderCountingRecorder()
+	router.ServeHTTP(response, request)
+
+	if len(response.statuses) != 1 || response.statuses[0] != http.StatusInternalServerError {
+		t.Fatalf("response statuses = %v, want exactly [500]", response.statuses)
+	}
+	if response.Header().Get("X-Partial-Response") != "" {
+		t.Fatalf("panic response leaked handler header: %v", response.Header())
+	}
+	if got := response.Header().Get("Content-Type"); got != "application/json" {
+		t.Fatalf("panic content type = %q", got)
+	}
+	if strings.Contains(response.body.String(), "partial-sensitive-body") {
+		t.Fatalf("panic response leaked partial body: %s", response.body.String())
+	}
+
+	decoder := json.NewDecoder(bytes.NewReader(response.body.Bytes()))
+	var envelope httpx.ErrorEnvelope
+	if err := decoder.Decode(&envelope); err != nil {
+		t.Fatalf("decode panic envelope: %v; body=%s", err, response.body.String())
+	}
+	if err := decoder.Decode(&struct{}{}); !errors.Is(err, io.EOF) {
+		t.Fatalf("panic response contains more than one JSON value: %v; body=%s", err, response.body.String())
+	}
+	if envelope.Code != "internal_error" ||
+		envelope.RequestID != "partial-panic-request-123" ||
+		envelope.Details == nil {
+		t.Fatalf("panic envelope = %+v", envelope)
+	}
+	if envelope.RequestID != response.Header().Get("X-Request-ID") {
+		t.Fatalf(
+			"envelope request ID %q != response header %q",
+			envelope.RequestID,
+			response.Header().Get("X-Request-ID"),
+		)
+	}
+
+	for _, sensitive := range []string{
+		"partial-sensitive-body",
+		"sensitive-handler-header",
+		"SELECT",
+		"secret@example.invalid",
+		"synthetic-secret",
+		"synthetic-token",
+	} {
+		if strings.Contains(response.body.String(), sensitive) ||
+			strings.Contains(logs.String(), sensitive) {
+			t.Fatalf("panic response or log leaked %q", sensitive)
+		}
+	}
+	if !strings.Contains(logs.String(), `"status":500`) ||
+		!strings.Contains(logs.String(), `"request_id":"partial-panic-request-123"`) {
+		t.Fatalf("structured access log missing final status/request ID: %s", logs.String())
+	}
+	snapshot := metrics.Snapshot()
+	if snapshot.Counters[observability.MetricHTTPRequestsTotal] != 1 ||
+		snapshot.Counters[observability.MetricHTTPErrorsTotal] != 1 {
+		t.Fatalf("panic metrics = %+v", snapshot.Counters)
 	}
 }
 
@@ -331,4 +415,29 @@ func decodeErrorEnvelope(t *testing.T, response *httptest.ResponseRecorder) http
 		)
 	}
 	return envelope
+}
+
+type headerCountingRecorder struct {
+	header   http.Header
+	body     bytes.Buffer
+	statuses []int
+}
+
+func newHeaderCountingRecorder() *headerCountingRecorder {
+	return &headerCountingRecorder{header: make(http.Header)}
+}
+
+func (recorder *headerCountingRecorder) Header() http.Header {
+	return recorder.header
+}
+
+func (recorder *headerCountingRecorder) WriteHeader(status int) {
+	recorder.statuses = append(recorder.statuses, status)
+}
+
+func (recorder *headerCountingRecorder) Write(body []byte) (int, error) {
+	if len(recorder.statuses) == 0 {
+		recorder.WriteHeader(http.StatusOK)
+	}
+	return recorder.body.Write(body)
 }

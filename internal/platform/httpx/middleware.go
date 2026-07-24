@@ -63,13 +63,16 @@ func recordHTTPMetrics(
 func recoveryMiddleware(logger *slog.Logger) func(http.Handler) http.Handler {
 	return func(next http.Handler) http.Handler {
 		return http.HandlerFunc(func(response http.ResponseWriter, request *http.Request) {
+			buffer := newBufferedResponseWriter(response)
 			defer func() {
 				if recover() != nil {
 					logger.Error("HTTP panic recovered", "request_id", RequestID(request.Context()))
 					WriteError(response, request, errors.New("internal HTTP failure"))
+					return
 				}
+				buffer.commit(response)
 			}()
-			next.ServeHTTP(response, request)
+			next.ServeHTTP(buffer, request)
 		})
 	}
 }

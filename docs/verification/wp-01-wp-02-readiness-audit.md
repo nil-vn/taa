@@ -248,6 +248,18 @@ Acceptance:
 - không có duplicate/superfluous `WriteHeader`;
 - timeout và panic tests pass lặp lại với race detector.
 
+**Remediation status (2026-07-24): RESOLVED**
+
+- recovery boundary buffer toàn bộ handler status/header/body và chỉ commit khi
+  handler hoàn tất; buffer không expose flush/hijack/unwrap để bypass;
+- panic bỏ buffer rồi ghi trực tiếp một redacted `500 internal_error` envelope
+  qua outer writer;
+- `NFR-HTTP-008` tái hiện write `200` + sensitive header/body rồi panic, xác
+  nhận đúng một `WriteHeader(500)`, đúng một JSON value, không partial leak,
+  request ID/log/metrics đều phản ánh final `500`;
+- targeted panic/timeout suite và full middleware suite pass lặp lại với race
+  detector; architecture gate và authoritative `make verify` pass.
+
 ### R-04 — Actor/policy contract thiếu canonical scope
 
 **Mức độ:** Cao, cần giải quyết contract trước code  
